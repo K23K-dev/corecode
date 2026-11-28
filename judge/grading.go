@@ -19,14 +19,15 @@ type execution struct {
 	cases              int
 }
 
-// newExecution builds the grader's stdin. A CHECK constraint on grading_specs already guarantees
-// each spec has a known runtime and 1–32 cases. Run grades only the first case.
+// newExecution builds the grader's stdin. A CHECK constraint on grading_specs guarantees 1–32
+// cases; a runtime without a grader image (older specs allowed "shell") is refused here, so its
+// job fails for good instead of retrying. Run grades only the first case.
 func newExecution(problemID, version, code, mode string, spec []byte) (execution, error) {
 	var parsed struct {
 		Runtime string            `json:"runtime"`
 		Cases   []json.RawMessage `json:"cases"`
 	}
-	if json.Unmarshal(spec, &parsed) != nil {
+	if json.Unmarshal(spec, &parsed) != nil || graderImages[parsed.Runtime] == "" {
 		return execution{}, errInvalidSpec
 	}
 	payload := new(bytes.Buffer)

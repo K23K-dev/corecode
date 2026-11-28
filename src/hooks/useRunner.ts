@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { ApiError, requestJson } from '../lib/api';
 import type { ProgressStore } from '../lib/progress-store';
-import type { Problem } from '../schemas/catalog';
-import { JobSnapshotSchema, RunResultSchema, type JobSnapshot } from '../schemas/submissions';
+import type { Problem } from '../shared/catalog';
+import type { JobSnapshot, RunResult } from '../shared/submissions';
 import type { Execution } from '../components/Results';
 
 type Action = { controller: AbortController; jobId?: string };
@@ -20,8 +20,7 @@ const pause = (ms: number, signal: AbortSignal) =>
 async function send(body: object, signal: AbortSignal): Promise<JobSnapshot> {
   for (let attempt = 1; ; attempt++) {
     try {
-      const { value } = await requestJson('/api/run', { body, signal, timeoutMs: 30_000 });
-      return JobSnapshotSchema.parse(value);
+      return await requestJson<JobSnapshot>('/api/run', { body, signal, timeoutMs: 30_000 });
     } catch (error) {
       const final = error instanceof ApiError && error.status < 500 && error.status !== 429;
       if (final || signal.aborted || attempt === 3) throw error;
@@ -36,8 +35,7 @@ async function watch(job: JobSnapshot, signal: AbortSignal, show: (job: JobSnaps
   while (['queued', 'running', 'canceling'].includes(job.state)) {
     await pause(failures ? Math.min(1000 * 2 ** (failures - 1), 8000) : 1000, signal);
     try {
-      const { value } = await requestJson(`/api/jobs/${job.jobId}`, { signal, timeoutMs: 30_000 });
-      job = JobSnapshotSchema.parse(value);
+      job = await requestJson<JobSnapshot>(`/api/jobs/${job.jobId}`, { signal, timeoutMs: 30_000 });
       failures = 0;
       show(job);
     } catch (error) {
@@ -102,8 +100,12 @@ export function useRunner(
       setConsoleOpen(true);
       try {
         if (mode === 'example') {
-          const { value } = await requestJson('/api/run', { body, signal, timeoutMs: 60_000 });
-          setExecution({ mode, result: RunResultSchema.parse(value), code: submitted });
+          const result = await requestJson<RunResult>('/api/run', {
+            body,
+            signal,
+            timeoutMs: 60_000,
+          });
+          setExecution({ mode, result, code: submitted });
           return;
         }
         let job = await send({ ...body, submissionId: crypto.randomUUID() }, signal);

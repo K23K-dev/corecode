@@ -1,7 +1,7 @@
 import { Box, Group, Paper, RingProgress, Stack, Text, Title } from '@mantine/core';
 import { BarChart3 } from 'lucide-react';
-import type { Problem } from '../schemas/catalog';
-import type { ProgressData } from '../schemas/progress';
+import type { Problem } from '../shared/catalog';
+import type { ProgressData } from '../shared/progress';
 import { DIFFICULTIES, DIFFICULTY_COLORS } from '../lib/theme';
 
 // Solved counts per difficulty, and a ring with one colored section per difficulty.

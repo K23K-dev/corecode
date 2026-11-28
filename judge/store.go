@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"time"
 
 	judgev1 "github.com/K23K-dev/corecode/judge/gen"
 	"github.com/jackc/pgx/v5"
@@ -123,79 +122,50 @@ func (s *jobStore) find(ctx context.Context, id string) (*storedJob, error) {
 	return job, nil
 }
 
-// accept stores a submission once. Retrying its UUID with the same input returns the same job,
-// even after the problem changes. canAccept vets the problem's runtime before a new job is stored.
-func (s *jobStore) accept(ctx context.Context, request submission, canAccept func(runtime string) error) (*storedJob, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return nil, databaseError(ctx)
-	}
-	defer func() {
-		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = tx.Rollback(cleanup)
-	}()
-	// Serialize retries of one UUID, so two at once can't both insert it.
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, request.id); err != nil {
-		return nil, databaseError(ctx)
-	}
-	existing, err := scanJob(tx.QueryRow(ctx, `SELECT `+jobColumns+` FROM jobs WHERE id = $1`, request.id))
+// accept stores a submission once, in one idempotent statement. A retry of the same UUID inserts
+// nothing and gets the stored job back, even after the problem changed; the primary key makes
+// concurrent retries wait for the first insert instead of duplicating it. Reusing the UUID for
+// different input is refused. A foreign key ties the job to the exact grading spec it will use.
+func (s *jobStore) accept(ctx context.Context, request submission) (*storedJob, error) {
+	fingerprint := request.fingerprint()
+	job, err := scanJob(s.pool.QueryRow(ctx, `
+		INSERT INTO jobs (id, problem_id, problem_version, code, request_fingerprint)
+		SELECT $1::uuid, p.id, p.current_version, $4::text, $5::text
+		FROM problems p
+		JOIN grading_specs s ON s.problem_id = p.id AND s.problem_version = p.current_version
+		WHERE p.id = $2 AND p.active AND p.current_version = $3
+		ON CONFLICT (id) DO NOTHING
+		RETURNING `+jobColumns, request.id, request.problemID, request.version, request.code, fingerprint))
 	switch {
-	case err == nil && existing.fingerprint != request.fingerprint():
-		return nil, errSubmissionReused
 	case err == nil:
-		return existing, nil
+		return job, nil
 	case !errors.Is(err, pgx.ErrNoRows):
 		return nil, databaseError(ctx)
 	}
-	// FOR SHARE: a content update can't switch the problem's current version until this commits.
-	var current string
-	var runtime *string
-	err = tx.QueryRow(ctx, `
-		SELECT p.current_version, s.content->>'runtime'
-		FROM problems p
-		LEFT JOIN grading_specs s ON s.problem_id = p.id AND s.problem_version = p.current_version
-		WHERE p.id = $1 AND p.active
-		FOR SHARE OF p`, request.problemID).Scan(&current, &runtime)
+	// Nothing was inserted: the UUID is already stored, or the problem isn't current.
+	existing, err := s.find(ctx, request.id)
 	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return nil, errProblemNotFound
-	case err != nil:
-		return nil, databaseError(ctx)
-	case current != request.version:
+	case errors.Is(err, errJobNotFound):
 		return nil, errProblemChanged
-	case runtime == nil:
-		return nil, errInvalidSpec
-	}
-	if err := canAccept(*runtime); err != nil {
+	case err != nil:
 		return nil, err
+	case existing.fingerprint != fingerprint:
+		return nil, errSubmissionReused
 	}
-	// A foreign key ties the job to the exact grading spec it will be graded with.
-	job, err := scanJob(tx.QueryRow(ctx, `
-		INSERT INTO jobs (id, problem_id, problem_version, code, request_fingerprint)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING `+jobColumns, request.id, request.problemID, request.version, request.code, request.fingerprint()))
-	if err != nil {
-		return nil, databaseError(ctx)
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return nil, databaseError(ctx)
-	}
-	return job, nil
+	return existing, nil
 }
 
 // claim takes the oldest queued job, or one whose judge stopped (its lease expired), under a new
 // owner token that fences out any earlier owner. A job interrupted twice is claimed only to fail it.
-func (s *jobStore) claim(ctx context.Context, running []string) (*claimedJob, error) {
+func (s *jobStore) claim(ctx context.Context) (*claimedJob, error) {
 	job := &claimedJob{}
 	err := s.pool.QueryRow(ctx, `
 		WITH next AS MATERIALIZED (
 			SELECT id, state <> 'queued' AND attempts >= 2 AS exhausted
 			FROM jobs
-			WHERE id <> ALL($1::uuid[])
-			  AND (state = 'queued'
-			       -- A started job whose lease ran out: its judge stopped.
-			       OR (state IN ('running', 'canceling') AND lease_until <= clock_timestamp()))
+			WHERE state = 'queued'
+			   -- A started job whose lease ran out: its judge stopped.
+			   OR (state IN ('running', 'canceling') AND lease_until <= clock_timestamp())
 			ORDER BY created_at, id
 			LIMIT 1
 			-- Another judge claiming at the same moment skips this row instead of waiting.
@@ -212,7 +182,7 @@ func (s *jobStore) claim(ctx context.Context, running []string) (*claimedJob, er
 		FROM next, owner
 		WHERE j.id = next.id
 		RETURNING j.id::text, j.problem_id, j.problem_version, j.code, j.owner_token::text,
-		          j.container_name, j.cancel_requested, next.exhausted`, running).
+		          j.container_name, j.cancel_requested, next.exhausted`).
 		Scan(&job.id, &job.problemID, &job.problemVersion, &job.code, &job.ownerToken,
 			&job.containerName, &job.cancelRequested, &job.exhausted)
 	switch {

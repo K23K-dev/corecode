@@ -9,7 +9,7 @@ import { EditorView, keymap } from '@codemirror/view';
 import { indentUnit } from '@codemirror/language';
 import { useMemo } from 'react';
 import { EditorState, Prec } from '@codemirror/state';
-import { MAX_CODE_BYTES, MAX_CODE_CHARACTERS } from '../schemas/progress';
+import { MAX_CODE_BYTES, MAX_CODE_CHARACTERS } from '../shared/progress';
 import {
   acceptCompletion,
   closeCompletion,

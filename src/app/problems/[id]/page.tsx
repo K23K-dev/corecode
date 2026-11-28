@@ -19,7 +19,6 @@ import {
   Title,
 } from '@mantine/core';
 import {
-  ArrowLeft,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -29,8 +28,7 @@ import {
   RotateCcw,
   Square,
 } from 'lucide-react';
-import type { Problem } from '../../../schemas/catalog';
-import type { Attempt } from '../../../schemas/progress';
+import type { Problem } from '../../../shared/catalog';
 import { ProgressWarning, useAppData } from '../../../components/AppProvider';
 import type { ProblemTab } from '../../../components/ProblemPanel';
 import Results from '../../../components/Results';
@@ -76,7 +74,6 @@ function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: Pr
   const { progress: data } = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [showReset, setShowReset] = useState(false);
   const [mobilePane, setMobilePane] = useState('problem');
-  const [viewAttempt, setViewAttempt] = useState<Attempt | null>(null);
   const code = data.exercises[problem.id]?.draft ?? problem.starterCode;
   const attempts = data.exercises[problem.id]?.attempts ?? [];
   const currentIndex = problems.findIndex((item) => item.id === problem.id);
@@ -170,7 +167,6 @@ function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: Pr
             solved={Boolean(data.exercises[problem.id]?.solved)}
             attempts={attempts}
             initialTab={initialTab}
-            onViewAttempt={setViewAttempt}
           />
         </Box>
         <Box
@@ -285,33 +281,6 @@ function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: Pr
           </Button>
           <Button onClick={resetDraft}>Reset code</Button>
         </Group>
-      </Modal>
-      <Modal
-        opened={viewAttempt !== null}
-        onClose={() => setViewAttempt(null)}
-        title="Saved submission"
-        size="xl"
-      >
-        {viewAttempt && (
-          <>
-            <Text fz="sm" c="dimmed" mb="sm">
-              {new Date(viewAttempt.at).toLocaleString()} · {viewAttempt.passed}/{viewAttempt.total}{' '}
-              passed
-            </Text>
-            <Paper withBorder mah="52dvh" style={{ overflow: 'auto' }}>
-              <CodeEditor code={viewAttempt.code} language={problem.language} readOnly />
-            </Paper>
-            <Group justify="flex-end" mt="md">
-              <Button
-                variant="default"
-                leftSection={<ArrowLeft size={15} />}
-                onClick={() => setViewAttempt(null)}
-              >
-                Back to editor
-              </Button>
-            </Group>
-          </>
-        )}
       </Modal>
     </Stack>
   );

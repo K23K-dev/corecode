@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Code, EmptyState, Group, Loader, Stack, Text } from '@mantine/core';
 import { Check, CircleAlert, CircleCheck, Terminal, X } from 'lucide-react';
-import type { JobSnapshot, RunResult } from '../schemas/submissions';
+import type { JobSnapshot, RunResult } from '../shared/submissions';
 
 export interface Execution {
   mode: 'example' | 'submit';

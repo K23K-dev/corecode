@@ -41,8 +41,6 @@ var errContainerFailed = errors.New("The execution container failed. Try again s
 // executor runs each grader in a fresh Docker container and always removes it.
 type executor struct{ docker *client.Client }
 
-func (e *executor) supports(runtime string) bool { return graderImages[runtime] != "" }
-
 // prepare waits for Docker and both grader images, then removes containers an earlier judge left.
 // It returns false if the judge stops first.
 func (e *executor) prepare(ctx context.Context) bool {
@@ -140,9 +138,10 @@ func (e *executor) run(ctx context.Context, runtime, name string, payload []byte
 		}
 		sent <- err
 	}()
-	// Read until the grader exits.
-	output := &executionOutput{}
-	if _, err = stdcopy.StdCopy(output, outputCounter{output}, stream.Reader); err != nil {
+	// Read until the grader exits. Only stdout, which carries the result, is kept; stderr holds
+	// diagnostics that must not reach the learner.
+	var stdout cappedBuffer
+	if _, err = stdcopy.StdCopy(&stdout, io.Discard, stream.Reader); err != nil {
 		return failed(err)
 	}
 	if err = <-sent; err != nil {
@@ -164,7 +163,7 @@ func (e *executor) run(ctx context.Context, runtime, name string, payload []byte
 	case exit.StatusCode != 0:
 		return failed(nil)
 	}
-	return output.stdout.Bytes(), nil
+	return stdout.Bytes(), nil
 }
 
 func (e *executor) oomKilled(ctx context.Context, id string) bool {
@@ -206,28 +205,12 @@ func executionContainer(image, name string, command []string) client.ContainerCr
 	}
 }
 
-// StdCopy calls both writers sequentially. Count stderr but retain only stdout,
-// since Docker diagnostics must not become part of the public grader result.
-type executionOutput struct {
-	stdout bytes.Buffer
-	bytes  int
-}
+// cappedBuffer holds the grader's stdout and fails once it would pass the output limit.
+type cappedBuffer struct{ bytes.Buffer }
 
-func (o *executionOutput) count(p []byte) (int, error) {
-	if len(p) > maxExecutionOutput-o.bytes {
+func (b *cappedBuffer) Write(p []byte) (int, error) {
+	if b.Len()+len(p) > maxExecutionOutput {
 		return 0, errOutputLimit
 	}
-	o.bytes += len(p)
-	return len(p), nil
+	return b.Buffer.Write(p)
 }
-
-func (o *executionOutput) Write(p []byte) (int, error) {
-	if _, err := o.count(p); err != nil {
-		return 0, err
-	}
-	return o.stdout.Write(p)
-}
-
-type outputCounter struct{ output *executionOutput }
-
-func (w outputCounter) Write(p []byte) (int, error) { return w.output.count(p) }

@@ -1,7 +1,8 @@
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { ZodError } from 'zod';
-import { MAX_PROGRESS_BYTES as MAX_BODY_BYTES } from '../schemas/progress';
+
+const MAX_BODY_BYTES = 10 * 1024 * 1024;
 
 export class RequestError extends Error {
   constructor(

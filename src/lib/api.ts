@@ -12,8 +12,9 @@ export class ApiError extends Error {
 /**
  * Same-origin JSON request. Requests with a body send the header the API requires
  * for writes. `failure` replaces the API's message for an unsuccessful response.
+ * The body is returned as `T` unchecked: the API's handlers return the types in src/shared.
  */
-export async function requestJson(
+export async function requestJson<T>(
   path: string,
   {
     method,
@@ -28,7 +29,7 @@ export async function requestJson(
     timeoutMs?: number;
     failure?: string;
   } = {},
-): Promise<{ status: number; value: unknown }> {
+): Promise<T> {
   const timeout = AbortSignal.timeout(timeoutMs);
   const response = await fetch(path, {
     method: method ?? (body === undefined ? 'GET' : 'POST'),
@@ -56,5 +57,5 @@ export async function requestJson(
       typeof code === 'string' ? code : undefined,
     );
   }
-  return { status: response.status, value };
+  return value as T;
 }

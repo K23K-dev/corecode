@@ -1,8 +1,8 @@
 import { memo } from 'react';
 import { ActionIcon, Table, Text, UnstyledButton } from '@mantine/core';
 import { Circle, CircleCheck, FileText, Star } from 'lucide-react';
-import type { Problem } from '../schemas/catalog';
-import type { ProgressData } from '../schemas/progress';
+import type { Problem } from '../shared/catalog';
+import type { ProgressData } from '../shared/progress';
 import { DIFFICULTY_COLORS } from '../lib/theme';
 
 // Opening a deck changes only its disclosure shell, not its problem rows.

@@ -1,11 +1,10 @@
 import {
   applyProgressChanges,
   noChanges,
-  ProgressStateSchema,
   type ProgressChanges,
   type ProgressData,
   type ProgressState,
-} from '../schemas/progress';
+} from '../shared/progress';
 import { requestJson } from './api';
 
 type ProgressView = {
@@ -55,11 +54,10 @@ export class ProgressStore {
     };
     this.listeners.forEach((listener) => listener());
   }
-  private async readState() {
-    const { value } = await requestJson('/api/state', {
+  private readState() {
+    return requestJson<ProgressState>('/api/state', {
       failure: 'Your progress could not be loaded.',
     });
-    return ProgressStateSchema.parse(value);
   }
 
   setDraft(id: string, code: string) {
@@ -103,12 +101,11 @@ export class ProgressStore {
       stars: { ...this.pending.stars },
     };
     try {
-      const { value } = await requestJson('/api/state', {
+      const latest = await requestJson<ProgressState>('/api/state', {
         method: 'PUT',
         body: sent,
         failure: 'Changes are not saved yet. Keep this tab open while it retries.',
       });
-      const latest = ProgressStateSchema.parse(value);
       if (latest.revision >= this.saved.revision) this.saved = latest;
       // Keep only the changes made while this save was in flight.
       for (const kind of ['drafts', 'stars'] as const)

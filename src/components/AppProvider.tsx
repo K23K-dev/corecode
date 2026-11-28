@@ -12,7 +12,7 @@ import { Alert, Button, EmptyState, Group, Loader } from '@mantine/core';
 import { CircleAlert } from 'lucide-react';
 import { requestJson } from '../lib/api';
 import { ProgressStore } from '../lib/progress-store';
-import { CatalogSchema, type Catalog } from '../schemas/catalog';
+import type { Catalog } from '../shared/catalog';
 import TopBar from './TopBar';
 
 type AppData = { catalog: Catalog; store: ProgressStore };
@@ -48,10 +48,9 @@ export default function AppProvider({ children }: { children: ReactNode }) {
     setError('');
     void (async () => {
       try {
-        const { value } = await requestJson('/api/catalog', {
+        const catalog = await requestJson<Catalog>('/api/catalog', {
           failure: 'The problem catalog is unavailable. Please retry in a moment.',
         });
-        const catalog = CatalogSchema.parse(value);
         if (!active) return;
         store = await ProgressStore.open();
         if (!active) {

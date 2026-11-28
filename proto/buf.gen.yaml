@@ -8,5 +8,5 @@ plugins:
     out: judge
     opt: [module=github.com/K23K-dev/corecode/judge, simple]
   - local: protoc-gen-es
-    out: src/server/judge-client/gen
+    out: src/server/gen
     opt: target=ts

@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import {
   Badge,
+  Button,
   Code,
   EmptyState,
   Group,
   List,
+  Modal,
   NavLink,
   Paper,
   ScrollArea,
@@ -13,11 +15,11 @@ import {
   Text,
   Title,
 } from '@mantine/core';
-import { Check, ChevronRight, Code2, FileCode2, History, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, Code2, FileCode2, History, X } from 'lucide-react';
 import CodeEditor from './CodeEditor';
 import FrontendPreview from './FrontendPreview';
-import type { Problem } from '../schemas/catalog';
-import type { Attempt } from '../schemas/progress';
+import type { Problem } from '../shared/catalog';
+import type { Attempt } from '../shared/progress';
 import { DIFFICULTY_COLORS } from '../lib/theme';
 
 export type ProblemTab = 'question' | 'solution' | 'history';
@@ -27,18 +29,11 @@ type ProblemPanelProps = {
   solved: boolean;
   attempts: Attempt[];
   initialTab: ProblemTab;
-  onViewAttempt: (attempt: Attempt) => void;
 };
 
 const STATUS_LABELS = { accepted: 'Accepted', failed: 'Not accepted', error: 'Run error' };
 
-export default function ProblemPanel({
-  problem,
-  solved,
-  attempts,
-  initialTab,
-  onViewAttempt,
-}: ProblemPanelProps) {
+export default function ProblemPanel({ problem, solved, attempts, initialTab }: ProblemPanelProps) {
   const [tab, setTab] = useState(initialTab);
   return (
     <Tabs
@@ -74,7 +69,7 @@ export default function ProblemPanel({
           <ReferenceSolution problem={problem} />
         </Tabs.Panel>
         <Tabs.Panel value="history" p="lg">
-          <SubmissionHistory attempts={attempts} onViewAttempt={onViewAttempt} />
+          <SubmissionHistory attempts={attempts} language={problem.language} />
         </Tabs.Panel>
       </ScrollArea>
     </Tabs>
@@ -159,10 +154,9 @@ function ReferenceSolution({ problem }: { problem: Problem }) {
   );
 }
 
-function SubmissionHistory({
-  attempts,
-  onViewAttempt,
-}: Pick<ProblemPanelProps, 'attempts' | 'onViewAttempt'>) {
+// Past submissions, newest first; opening one shows its saved code.
+function SubmissionHistory({ attempts, language }: { attempts: Attempt[]; language: string }) {
+  const [viewing, setViewing] = useState<Attempt | null>(null);
   if (!attempts.length)
     return (
       <EmptyState
@@ -187,9 +181,35 @@ function SubmissionHistory({
           label={STATUS_LABELS[attempt.status]}
           description={`${attempt.passed}/${attempt.total} passed · ${new Date(attempt.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`}
           rightSection={<ChevronRight size={15} />}
-          onClick={() => onViewAttempt(attempt)}
+          onClick={() => setViewing(attempt)}
         />
       ))}
+      <Modal
+        opened={viewing !== null}
+        onClose={() => setViewing(null)}
+        title="Saved submission"
+        size="xl"
+      >
+        {viewing && (
+          <>
+            <Text fz="sm" c="dimmed" mb="sm">
+              {new Date(viewing.at).toLocaleString()} · {viewing.passed}/{viewing.total} passed
+            </Text>
+            <Paper withBorder mah="52dvh" style={{ overflow: 'auto' }}>
+              <CodeEditor code={viewing.code} language={language} readOnly />
+            </Paper>
+            <Group justify="flex-end" mt="md">
+              <Button
+                variant="default"
+                leftSection={<ArrowLeft size={15} />}
+                onClick={() => setViewing(null)}
+              >
+                Back to editor
+              </Button>
+            </Group>
+          </>
+        )}
+      </Modal>
     </Stack>
   );
 }

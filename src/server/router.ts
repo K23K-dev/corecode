@@ -1,10 +1,8 @@
 import { Hono } from 'hono';
-import { z } from 'zod';
-import { ExecutionRequest, JobID } from '../schemas/submissions';
 import { loadConfig, type ApiEnv } from './config';
-import { readCatalog } from './db/catalog';
-import { readState, writeState } from './db/progress';
+import { readCatalog, readState, writeState } from './db';
 import { errorResponse, jsonBody, RequestError } from './middleware';
+import { EmptyBody, ExecutionRequest, JobID, ProgressChangesSchema } from './validation';
 
 let services: ApiEnv['Variables']['services'] | undefined;
 
@@ -46,7 +44,10 @@ router.get('/catalog', async (c) => c.json(await readCatalog(c.var.services.data
 
 // Drafts, stars, solved flags, and recent attempts; autosave PUTs a batch of draft and star changes.
 router.get('/state', async (c) => c.json(await readState(c.var.services.database())));
-router.put('/state', async (c) => c.json(await writeState(c.var.services.database(), c.var.body)));
+router.put('/state', async (c) => {
+  const changes = ProgressChangesSchema.parse(c.var.body);
+  return c.json(await writeState(c.var.services.database(), changes));
+});
 
 // Run grades the first example right away; Submit queues a durable job (202).
 router.post('/run', async (c) => {
@@ -66,7 +67,7 @@ router.get('/jobs/:id', async (c) => {
 // Stop: a queued submission ends at once, a running one after cleanup.
 router.post('/jobs/:id/cancel', async (c) => {
   const jobId = JobID.parse(c.req.param('id'));
-  z.strictObject({}).parse(c.var.body);
+  EmptyBody.parse(c.var.body);
   return c.json(await c.var.services.judge.cancelJob(jobId));
 });
 

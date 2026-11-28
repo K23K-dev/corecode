@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Group, NativeSelect, Paper, Text, Title } from '@mantine/core';
 import { RotateCcw } from 'lucide-react';
-import type { Problem } from '../schemas/catalog';
+import type { Problem } from '../shared/catalog';
 
 /**
  * Runs inside the preview page, which gets this function's source as text. So it can only use

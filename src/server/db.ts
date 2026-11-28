@@ -1,12 +1,34 @@
 import type { Pool, PoolClient } from 'pg';
+import type { Catalog } from '../shared/catalog';
 import {
   applyProgressChanges,
   MAX_PROBLEMS,
-  ProgressChangesSchema,
   type Attempt,
+  type ProgressChanges,
   type ProgressState,
-} from '../../schemas/progress';
-import { RequestError } from '../middleware';
+} from '../shared/progress';
+import { RequestError } from './middleware';
+
+// Every active deck, and the current version of every active problem, in display order.
+export async function readCatalog(pool: Pool): Promise<Catalog> {
+  const [decks, problems] = await Promise.all([
+    pool.query<{ content: Catalog['decks'][number] }>(`
+      SELECT content
+      FROM decks
+      WHERE active
+      ORDER BY position`),
+    pool.query<{ content: Catalog['problems'][number] }>(`
+      SELECT v.content
+      FROM problems p
+      JOIN problem_versions v ON v.problem_id = p.id AND v.version = p.current_version
+      WHERE p.active
+      ORDER BY p.position`),
+  ]);
+  return {
+    decks: decks.rows.map((row) => row.content),
+    problems: problems.rows.map((row) => row.content),
+  };
+}
 
 type Draft = { draft: string; updatedAt: string };
 // revision is a bigint, which pg returns as a string.
@@ -52,8 +74,7 @@ export async function readState(client: Pool | PoolClient): Promise<ProgressStat
 }
 
 // Apply autosaved changes under the profile row lock. Only drafts and stars are stored.
-export async function writeState(pool: Pool, rawValue: unknown): Promise<ProgressState> {
-  const changes = ProgressChangesSchema.parse(rawValue);
+export async function writeState(pool: Pool, changes: ProgressChanges): Promise<ProgressState> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -67,13 +88,16 @@ export async function writeState(pool: Pool, rawValue: unknown): Promise<Progres
     const drafts: Record<string, Draft> = {};
     for (const [id, { draft, updatedAt }] of Object.entries(next.progress.exercises))
       drafts[id] = { draft, updatedAt };
-    await client.query(
-      'UPDATE profile SET revision = revision + 1, drafts = $1, stars = $2 WHERE id = 1',
+    const {
+      rows: [{ revision }],
+    } = await client.query<{ revision: string }>(
+      `UPDATE profile SET revision = revision + 1, drafts = $1, stars = $2
+       WHERE id = 1 RETURNING revision::text`,
       [JSON.stringify(drafts), JSON.stringify(next.stars)],
     );
-    const saved = await readState(client);
     await client.query('COMMIT');
-    return saved;
+    // The merged state is exactly what was stored, so it isn't read back.
+    return { revision: Number(revision), ...next };
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
     throw error;

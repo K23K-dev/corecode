@@ -1,8 +1,8 @@
 'use client';
 
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
-import type { Catalog } from '../schemas/catalog';
-import type { ProgressData } from '../schemas/progress';
+import type { Catalog } from '../shared/catalog';
+import type { ProgressData } from '../shared/progress';
 
 function useViewState() {
   const [query, setQuery] = useState('');

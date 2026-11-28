@@ -7,10 +7,11 @@ import {
   type Interceptor,
 } from '@connectrpc/connect';
 import { createGrpcTransport } from '@connectrpc/connect-node';
-import { RequestError } from '../middleware';
-import { JudgeService, type JobSnapshot, type RunResult } from './gen/judge_pb';
+import type { JobSnapshot, RunResult } from '../shared/submissions';
+import { RequestError } from './middleware';
+import * as pb from './gen/judge_pb';
 
-type JudgeClient = Client<typeof JudgeService>;
+type JudgeClient = Client<typeof pb.JudgeService>;
 type SignalOptions = { signal?: AbortSignal };
 
 // gRPC over HTTP/2 to the judge's VM, where Caddy terminates HTTPS.
@@ -35,7 +36,7 @@ function createJudgeClient(address: string, token: string): JudgeClient {
     pingIntervalMs: 10_000,
     pingTimeoutMs: 3000,
   });
-  return createClient(JudgeService, transport);
+  return createClient(pb.JudgeService, transport);
 }
 
 const JOB_STATES = [
@@ -88,7 +89,8 @@ function judgeError(error?: unknown) {
   return new RequestError(message, status, errorCode);
 }
 
-function result(value: RunResult) {
+// Protobuf messages become the plain JSON shapes in src/shared/submissions.ts.
+function result(value: pb.RunResult): RunResult {
   return {
     cases: value.cases.map((entry) => ({
       name: entry.name,
@@ -104,7 +106,7 @@ function result(value: RunResult) {
   };
 }
 
-function snapshot(value: JobSnapshot) {
+function snapshot(value: pb.JobSnapshot): JobSnapshot {
   const state = JOB_STATES[value.state];
   if (!state) throw judgeError();
   return {

@@ -3,6 +3,25 @@
 A Next.js coding-practice website with a TypeScript frontend and API, plus a Go judge.
 Problems, grading cases, and progress live in Neon.
 
+## How it works
+
+- **Practice platform.** Problems come in decks for Python (with NumPy, pandas, and PyTorch
+  helpers), SQL, frontend, and Express backend work. Run grades the first example; Submit
+  grades every case. Drafts and stars autosave (`src/lib/progress-store.ts`), and only an
+  accepted submission marks a problem solved. The graders live in `judge/graders/`: Python,
+  SQL on SQLite, frontend code in headless Chromium, and backends against an in-memory Postgres.
+- **Execution service.** The website calls the Go judge over gRPC (`proto/judge.proto`,
+  `judge/rpc.go`). Every grading runs in a fresh Docker container with no network, a read-only
+  filesystem, no capabilities, 1 GiB of memory, 2 CPUs, and 256 processes. It gets 20 seconds
+  and is force-killed at 25 (`judge/executor.go`). Stop cancels a queued or running
+  submission, and a Run stops when its request is canceled (`judge/queue.go`).
+- **Durable queue.** Submit stores the job in Postgres before answering, keyed by a UUID the
+  browser reuses on every retry (`src/hooks/useRunner.ts`). `INSERT … ON CONFLICT DO NOTHING`
+  makes those retries idempotent (`judge/store.go`). Two execution slots claim jobs with
+  `FOR UPDATE SKIP LOCKED` under a 60-second lease and an owner token. If a judge dies, its
+  job is claimed again once the lease expires, and the old owner's result is rejected. A job
+  interrupted twice fails instead of looping, and leftover containers are removed at startup.
+
 ## Project layout
 
 - `src/app/`: Next.js pages: `page.tsx` is the problem list (`/`) and `problems/[id]/page.tsx`
@@ -11,14 +30,15 @@ Problems, grading cases, and progress live in Neon.
 - `src/hooks/`: `useProblemList` (search and open decks) and `useRunner` (Run, Submit, Stop).
 - `src/lib/`: browser helpers: `api.ts` (fetch), `progress-store.ts` (saved progress and
   autosave), and `theme.ts` (the Mantine theme).
-- `src/schemas/`: Zod schemas both sides use: `catalog.ts`, `progress.ts`, and `submissions.ts`.
+- `src/shared/`: the types both sides use: `catalog.ts`, `progress.ts`, and `submissions.ts`.
 - `src/server/`: the backend.
   - `router.ts`: every endpoint and its handler in one file (a Hono router), plus what runs
     before each one.
-  - `db/`: the SQL, one file per area.
+  - `db.ts`: all the SQL.
   - `middleware.ts`: request checks, JSON parsing, and error responses.
+  - `validation.ts`: Zod schemas for every request body and URL parameter.
   - `config.ts`: environment, database pool, and judge setup.
-  - `judge-client/`: the Go judge's gRPC client.
+  - `judge.ts`: the Go judge's gRPC client, with its generated code in `gen/`.
 - `judge/`: the Go gRPC judge (durable queue, Docker executor, grading). `graders/` holds
   the Python and JavaScript grader images, and `deploy/` the VM's systemd unit and Caddyfile.
 - `proto/`: the judge's gRPC contract. `npm run judge:generate` rebuilds the Go and
@@ -56,12 +76,12 @@ personal profile. Set these variables in Production only:
 
 - `POSTGRES_URL`: the existing Neon connection.
 - `APP_ORIGIN=https://corecode-alpha.vercel.app`: update and redeploy if the domain changes.
-- `VERCEL_AUTHENTICATION_CONFIRMED=1`: only after enabling protection.
 - `JUDGE_URL`: the judge's HTTPS address, the same one used locally.
 - `JUDGE_TOKEN`: the same private token configured on the judge.
 
 The website calls the judge with gRPC over HTTPS. A job whose judge stops is retried once
-its 60-second lease expires. Preview deployments cannot use the personal data API.
+its 60-second lease expires. Preview deployments have none of these variables, so they cannot
+reach the database or the judge.
 
 ## Judge VM
 

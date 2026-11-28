@@ -85,7 +85,7 @@ func (q *jobQueue) claimOne() bool {
 		return false
 	}
 	ctx, cancel := context.WithTimeout(q.ctx, 5*time.Second)
-	job, err := q.store.claim(ctx, q.activeIDs())
+	job, err := q.store.claim(ctx)
 	cancel()
 	if err != nil || job == nil {
 		q.release()
@@ -178,21 +178,14 @@ func (q *jobQueue) run(ctx context.Context, problemID, version, code string) (*j
 	return result, err
 }
 
+// submit stores a submission even while Docker is starting or the judge is restarting: it waits in
+// the queue until a slot claims it.
 func (q *jobQueue) submit(ctx context.Context, request submission) (*storedJob, error) {
-	job, err := q.store.accept(ctx, request, q.canAccept)
+	job, err := q.store.accept(ctx, request)
 	if err == nil {
 		q.notify()
 	}
 	return job, err
-}
-
-func (q *jobQueue) canAccept(runtime string) error {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	if !q.ready || q.draining || !q.executor.supports(runtime) {
-		return errRuntimeUnavailable
-	}
-	return nil
 }
 
 func (q *jobQueue) cancel(ctx context.Context, id string) (*storedJob, error) {
@@ -235,17 +228,6 @@ func (q *jobQueue) notify() {
 	case q.wake <- struct{}{}:
 	default:
 	}
-}
-
-// activeIDs is never nil: pgx would send NULL, and id <> ALL(NULL) matches nothing.
-func (q *jobQueue) activeIDs() []string {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	ids := make([]string, 0, len(q.active))
-	for id := range q.active {
-		ids = append(ids, id)
-	}
-	return ids
 }
 
 // drain stops taking new work, gives running work up to grace to finish, then cancels it and

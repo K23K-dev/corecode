@@ -16,7 +16,7 @@ import {
   Title,
 } from '@mantine/core';
 import { Search } from 'lucide-react';
-import type { Problem } from '../schemas/catalog';
+import type { Problem } from '../shared/catalog';
 import { ProgressWarning, useAppData } from '../components/AppProvider';
 import ProblemTable from '../components/ProblemTable';
 import ProgressSidebar from '../components/ProgressSidebar';

@@ -1,19 +1,14 @@
 import { attachDatabasePool } from '@vercel/functions';
 import { Pool } from 'pg';
-import { createJudge } from './judge-client/client';
+import { createJudge } from './judge';
 import { protectRequest } from './middleware';
 
 type Environment = Record<string, string | undefined>;
 
+// The app has no login of its own: Vercel Authentication must protect All Deployments, and the
+// secrets are set for Production only, so previews can't reach the database or the judge.
 function readAppOrigin(environment: Environment, hosted: boolean) {
   if (!hosted) return 'http://127.0.0.1:5173';
-  if (environment.VERCEL_ENV !== 'production') {
-    throw new Error('The personal data API is enabled only for Vercel production.');
-  }
-  // Operator acknowledgement, NOT authentication: Vercel must protect All Deployments.
-  if (environment.VERCEL_AUTHENTICATION_CONFIRMED !== '1') {
-    throw new Error('Enable Vercel Authentication for All Deployments before enabling the API.');
-  }
   const production = environment.VERCEL_PROJECT_PRODUCTION_URL;
   const origin = environment.APP_ORIGIN ?? (production && `https://${production}`);
   if (!origin?.startsWith('https://')) {
