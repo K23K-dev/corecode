@@ -14,18 +14,12 @@ import (
 	"github.com/K23K-dev/corecode/judge/gen/judgev1connect"
 )
 
-const maxMessageBytes = 1 << 20
-
-// newHandler serves the judge to gRPC, gRPC-Web, and Connect clients. Every call must carry the
-// shared token.
 func newHandler(token string, judge judgev1connect.JudgeServiceHandler) http.Handler {
-	limits := []connect.HandlerOption{connect.WithReadMaxBytes(maxMessageBytes), connect.WithSendMaxBytes(maxMessageBytes)}
 	mux := http.NewServeMux()
-	mux.Handle(judgev1connect.NewJudgeServiceHandler(judge, limits...))
-	return http.MaxBytesHandler(authenticate(token, mux), maxMessageBytes+1024)
+	mux.Handle(judgev1connect.NewJudgeServiceHandler(judge, connect.WithReadMaxBytes(1<<20)))
+	return authenticate(token, mux)
 }
 
-// TLS terminates at the hosting proxy, so the token is checked here. The browser never gets it.
 func authenticate(token string, next http.Handler) http.Handler {
 	expected := sha256.Sum256([]byte("Bearer " + token))
 	errorWriter := connect.NewErrorWriter()
@@ -42,8 +36,6 @@ func authenticate(token string, next http.Handler) http.Handler {
 	})
 }
 
-// rpcServer implements JudgeService: it checks input and turns errors into gRPC statuses. Each
-// call's deadline is the gRPC timeout its caller sent.
 type rpcServer struct {
 	judgev1connect.UnimplementedJudgeServiceHandler
 	queue *jobQueue
@@ -114,7 +106,6 @@ func invalidArgument(message string) error {
 	return connect.NewError(connect.CodeInvalidArgument, errors.New(message))
 }
 
-// statusCodes gives each of the judge's errors its gRPC status.
 var statusCodes = map[error]connect.Code{
 	context.Canceled:         connect.CodeCanceled,
 	context.DeadlineExceeded: connect.CodeDeadlineExceeded,
@@ -130,7 +121,6 @@ var statusCodes = map[error]connect.Code{
 	errDatabase:              connect.CodeUnavailable,
 }
 
-// rpcError gives an error its gRPC status. An unlisted error is reported without its details.
 func rpcError(err error) error {
 	if err == nil {
 		return nil

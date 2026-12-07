@@ -16,8 +16,6 @@ import (
 	"github.com/moby/moby/client"
 )
 
-// Caddy forwards here. Binding this port also stops a second judge on the machine before
-// it can touch Docker.
 const judgeAddress = "127.0.0.1:8080"
 
 func main() {
@@ -34,9 +32,9 @@ func serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	token, err := judgeToken()
-	if err != nil {
-		return err
+	token := os.Getenv("JUDGE_TOKEN")
+	if len(token) < 32 {
+		return errors.New("JUDGE_TOKEN must be at least 32 characters.")
 	}
 	listener, err := net.Listen("tcp", judgeAddress)
 	if err != nil {
@@ -50,7 +48,7 @@ func serve(ctx context.Context) error {
 	}
 	docker, err := client.New(client.FromEnv)
 	if err != nil {
-		pool.Close() // No connections have been acquired yet.
+		pool.Close()
 		return errors.New("Cannot configure Docker; check DOCKER_HOST and Docker TLS settings.")
 	}
 	defer docker.Close()
@@ -58,7 +56,6 @@ func serve(ctx context.Context) error {
 	queue := newJobQueue(store, &executor{docker: docker})
 	go queue.start()
 
-	// Caddy forwards gRPC as HTTP/2 without TLS (h2c); HTTP/1.1 still serves gRPC-Web and Connect.
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
 	protocols.SetUnencryptedHTTP2(true)
@@ -86,13 +83,10 @@ func serve(ctx context.Context) error {
 	return stopped
 }
 
-// shutdown stops new work, gives running work five seconds, then cancels it; interrupted jobs
-// return to the queue for one more attempt. It gives up after 30 seconds.
 func shutdown(server *http.Server, queue *jobQueue, pool *pgxpool.Pool) error {
 	done := make(chan struct{})
 	go func() {
 		queue.drain(5 * time.Second)
-		// Give final RPC replies a second to flush, then close the server.
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
 		if server.Shutdown(ctx) != nil {
@@ -108,15 +102,6 @@ func shutdown(server *http.Server, queue *jobQueue, pool *pgxpool.Pool) error {
 		go server.Close()
 		return errors.New("Shutdown took over 30 seconds; unfinished jobs retry when their leases expire.")
 	}
-}
-
-// judgeToken is the secret the website sends on every call; systemd loads it from judge.env.
-func judgeToken() (string, error) {
-	token := os.Getenv("JUDGE_TOKEN")
-	if len(token) < 32 {
-		return "", errors.New("JUDGE_TOKEN must be at least 32 characters.")
-	}
-	return token, nil
 }
 
 func databaseConfig(value string) (*pgxpool.Config, error) {

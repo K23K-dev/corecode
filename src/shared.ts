@@ -1,9 +1,40 @@
-// Saved progress: GET and PUT /api/state return a ProgressState; autosave sends ProgressChanges.
-
-// The editor enforces these code limits, and the API checks them again.
 export const MAX_CODE_BYTES = 50 * 1024;
 export const MAX_CODE_CHARACTERS = 32_768;
-export const MAX_PROBLEMS = 1000;
+
+export type Problem = {
+  version: string;
+  id: string;
+  title: string;
+  deckId: string;
+  deck: string;
+  language: string;
+  extension: string;
+  difficulty: string;
+  prompt: string;
+  starterCode: string;
+  referenceCode: string;
+  explanation?: string;
+  solutionAlternatives?: {
+    title: string;
+    explanation: string;
+    code: string;
+    complexity?: string;
+  }[];
+  topic?: string;
+  requirements?: string[];
+  preview?: {
+    caption: string;
+    html?: string;
+    css?: string;
+    setup?: string;
+    widths?: number[];
+    assets?: Record<string, string>;
+  };
+  examples?: { input: string; output: string; inputLabel?: string; outputLabel?: string }[];
+  entryPoint?: string;
+};
+
+export type Catalog = { decks: { id: string; name: string }[]; problems: Problem[] };
 
 export type Attempt = {
   id: string;
@@ -13,23 +44,15 @@ export type Attempt = {
   total: number;
   status: 'accepted' | 'failed' | 'error';
 };
+
 type ProblemProgress = { draft: string; updatedAt: string; solved: boolean; attempts: Attempt[] };
-// Each problem's draft, solved flag, and latest attempts, by problem ID.
 export type ProgressData = Record<string, ProblemProgress>;
 export type ProgressState = { revision: number; progress: ProgressData; stars: string[] };
-
-// Unsaved edits: the latest draft and star per problem.
 export type ProgressChanges = {
   drafts: Record<string, { at: string; value: string }>;
   stars: Record<string, boolean>;
 };
 
-export const noChanges = (): ProgressChanges => ({ drafts: {}, stars: {} });
-
-/**
- * The newest draft wins, so a late save can't replace newer code; stars take the value sent.
- * Solved flags come only from the judge.
- */
 export function applyProgressChanges(state: ProgressState, changes: ProgressChanges) {
   const progress = { ...state.progress };
   for (const [id, draft] of Object.entries(changes.drafts)) {
@@ -48,3 +71,19 @@ export function applyProgressChanges(state: ProgressState, changes: ProgressChan
   }
   return { progress, stars: [...stars].sort() };
 }
+
+type CaseResult = {
+  name: string;
+  input: string;
+  expected?: string;
+  actual?: string;
+  passed?: boolean;
+  error?: string;
+};
+export type RunResult = { cases: CaseResult[]; stdout: string; error?: string };
+export type JobSnapshot = {
+  jobId: string;
+  state: 'queued' | 'running' | 'canceling' | 'completed' | 'failed' | 'canceled';
+  result?: RunResult;
+  error?: string;
+};

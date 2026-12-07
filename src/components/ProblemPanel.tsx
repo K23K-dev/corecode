@@ -18,8 +18,7 @@ import {
 import { ArrowLeft, Check, ChevronRight, Code2, FileCode2, History, X } from 'lucide-react';
 import CodeEditor from './CodeEditor';
 import FrontendPreview from './FrontendPreview';
-import type { Problem } from '../shared/catalog';
-import type { Attempt } from '../shared/progress';
+import type { Attempt, Problem } from '../shared';
 import { DIFFICULTY_COLORS } from '../lib/theme';
 
 export type ProblemTab = 'question' | 'solution' | 'history';
@@ -77,7 +76,6 @@ export default function ProblemPanel({ problem, solved, attempts, initialTab }: 
 }
 
 function Question({ problem, solved }: { problem: Problem; solved: boolean }) {
-  // React previews would need a bundler, so those problems show their examples instead.
   const preview = problem.preview && !['jsx', 'tsx'].includes(problem.extension);
   return (
     <Stack>
@@ -154,7 +152,6 @@ function ReferenceSolution({ problem }: { problem: Problem }) {
   );
 }
 
-// Past submissions, newest first; opening one shows its saved code.
 function SubmissionHistory({ attempts, language }: { attempts: Attempt[]; language: string }) {
   const [viewing, setViewing] = useState<Attempt | null>(null);
   if (!attempts.length)

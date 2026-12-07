@@ -1,4 +1,3 @@
-"""Grades Python and SQL submissions. Run only inside the restricted practice container."""
 import ast
 import contextlib
 import copy
@@ -31,7 +30,6 @@ def exact(actual, expected):
 
 
 def _scientific_helpers():
-    """Fresh case-local assertions; keep heavy dependencies lazy and out of module globals."""
     import numpy as np
     import pandas as pd
     import torch
@@ -79,7 +77,6 @@ def _scientific_helpers():
 
 
 class SolutionView:
-    """Expose Solution methods to existing trusted scenarios without replacing module helpers/classes."""
     def __init__(self, module):
         self._module = module
         self._instance = None
@@ -168,10 +165,8 @@ def grade_sql_case(code, case):
 
 def grade_submission(job):
     started = time.perf_counter()
-    # The spec is trusted: the judge loads it from the database.
     spec = job['spec']
     code = job['code']
-    # The NumPy, pandas, ML, deep-learning, and LLM decks get the array, frame, and tensor helpers.
     scientific = job['problemId'].startswith(('numpy-', 'pandas-', 'ml-', 'dl-', 'llm-'))
     cases = spec['cases'] if job['mode'] == 'submit' else spec['cases'][:1]
     output = BoundedOutput()

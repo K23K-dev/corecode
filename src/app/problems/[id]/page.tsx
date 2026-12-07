@@ -28,7 +28,7 @@ import {
   RotateCcw,
   Square,
 } from 'lucide-react';
-import type { Problem } from '../../../shared/catalog';
+import type { Problem } from '../../../shared';
 import { ProgressWarning, useAppData } from '../../../components/AppProvider';
 import type { ProblemTab } from '../../../components/ProblemPanel';
 import Results from '../../../components/Results';
@@ -39,7 +39,6 @@ const CodeEditor = dynamic(() => import('../../../components/CodeEditor'), { ssr
 const ProblemPanel = dynamic(() => import('../../../components/ProblemPanel'));
 const BORDER = '1px solid var(--mantine-color-dark-4)';
 
-// "/problems/[id]": the problem, its code editor, and Run/Submit results.
 export default function ProblemPage({
   params,
   searchParams,
@@ -96,7 +95,6 @@ function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: Pr
     document.title = `${problem.title} · Code Practice`;
   }, [problem.title]);
 
-  // Leaving unmounts this page, so useRunner stops watching; a submission keeps running.
   const openProblem = (next: Problem) => router.push(`/problems/${encodeURIComponent(next.id)}`);
 
   const updateDraft = useCallback(
@@ -112,7 +110,6 @@ function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: Pr
     setShowReset(false);
     clearResult();
   }
-  // On narrow screens, one pane shows at a time; wider screens show both side by side.
   const pane = (name: string) => ({ base: mobilePane === name ? 'flex' : 'none', sm: 'flex' });
 
   return (

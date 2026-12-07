@@ -12,17 +12,13 @@ import { Alert, Button, EmptyState, Group, Loader } from '@mantine/core';
 import { CircleAlert } from 'lucide-react';
 import { requestJson } from '../lib/api';
 import { ProgressStore } from '../lib/progress-store';
-import type { Catalog } from '../shared/catalog';
+import type { Catalog } from '../shared';
 import TopBar from './TopBar';
 
 type AppData = { catalog: Catalog; store: ProgressStore };
 const AppContext = createContext<AppData | null>(null);
 
-export function useAppData() {
-  const data = useContext(AppContext);
-  if (!data) throw new Error('useAppData must be called inside AppProvider.');
-  return data;
-}
+export const useAppData = () => useContext(AppContext)!;
 
 export function ProgressWarning({ store }: { store: ProgressStore }) {
   const { warning } = useSyncExternalStore(store.subscribe, store.getSnapshot);

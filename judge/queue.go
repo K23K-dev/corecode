@@ -11,8 +11,7 @@ import (
 )
 
 const (
-	slotCount = 2
-	// The claim query's lease. Runs end within 25 s, so a lease only runs out when its judge stopped.
+	slotCount     = 2
 	leaseDuration = 60 * time.Second
 )
 
@@ -22,22 +21,20 @@ var (
 	errShuttingDown       = errors.New("The judge is shutting down.")
 )
 
-// jobQueue owns the two execution slots that Run and queued submissions share. It claims a job
-// whenever a slot is free and keeps each running job's cancel function, so Stop can reach it.
 type jobQueue struct {
 	store      *jobStore
 	executor   *executor
-	ctx        context.Context // canceled at shutdown, which stops all running work
+	ctx        context.Context
 	cancelWork context.CancelFunc
 	wake       chan struct{}
-	stopped    chan struct{}  // closed when the claim loop ends
-	running    sync.WaitGroup // one per occupied slot
+	stopped    chan struct{}
+	running    sync.WaitGroup
 
 	mu       sync.Mutex
-	ready    bool // Docker and the grader images are available
+	ready    bool
 	draining bool
 	slots    int
-	active   map[string]context.CancelFunc // jobs running here, by ID
+	active   map[string]context.CancelFunc
 }
 
 func newJobQueue(store *jobStore, executor *executor) *jobQueue {
@@ -48,7 +45,6 @@ func newJobQueue(store *jobStore, executor *executor) *jobQueue {
 	}
 }
 
-// start claims jobs once Docker and the grader images are ready; before that, work is refused.
 func (q *jobQueue) start() {
 	defer close(q.stopped)
 	if !q.executor.prepare(q.ctx) {
@@ -60,12 +56,8 @@ func (q *jobQueue) start() {
 	q.claimJobs()
 }
 
-// claimJobs fills free slots each time something wakes it: a submission, a slot freeing up, or
-// a timer. Nothing polls in between, so Neon can scale to zero while the judge is idle.
 func (q *jobQueue) claimJobs() {
-	// Jobs that a stopped judge left running become claimable when their leases run out.
 	time.AfterFunc(leaseDuration+time.Second, q.notify)
-	// Catches jobs left by another judge machine.
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
 	for {
@@ -90,7 +82,7 @@ func (q *jobQueue) claimOne() bool {
 	if err != nil || job == nil {
 		q.release()
 		if err != nil && q.ctx.Err() == nil {
-			time.AfterFunc(5*time.Second, q.notify) // Neon was unreachable; try again soon.
+			time.AfterFunc(5*time.Second, q.notify)
 		}
 		return false
 	}
@@ -115,13 +107,11 @@ func (q *jobQueue) work(ctx context.Context, job *claimedJob) {
 	failure, retry := "", false
 	switch {
 	case job.cancelRequested:
-		// Stop arrived first; finishing without a result records the cancellation.
 	case job.exhausted:
 		failure = "Execution was interrupted twice. Submit again to retry."
 	default:
 		var err error
 		if result, err = q.gradeJob(ctx, job); err != nil {
-			// A broken spec or result fails for good; Docker, Neon, or a shutdown gets one more try.
 			retry = !errors.Is(err, errInvalidSpec) && !errors.Is(err, errInvalidResult)
 			failure = "The execution runtime was interrupted."
 			if !retry {
@@ -151,8 +141,6 @@ func (q *jobQueue) gradeJob(ctx context.Context, job *claimedJob) (*judgev1.RunR
 	return grade(ctx, q.executor, input)
 }
 
-// run grades the first case of the version the page shows, right away in a free slot. Nothing
-// is saved.
 func (q *jobQueue) run(ctx context.Context, problemID, version, code string) (*judgev1.RunResult, error) {
 	spec, err := q.store.gradingSpec(ctx, problemID, version)
 	if err != nil {
@@ -167,7 +155,6 @@ func (q *jobQueue) run(ctx context.Context, problemID, version, code string) (*j
 	}
 	defer q.notify()
 	defer q.release()
-	// Shutdown stops a Run too, and is reported as the reason.
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stop := context.AfterFunc(q.ctx, cancel)
@@ -179,8 +166,6 @@ func (q *jobQueue) run(ctx context.Context, problemID, version, code string) (*j
 	return result, err
 }
 
-// submit stores a submission even while Docker is starting or the judge is restarting: it waits in
-// the queue until a slot claims it.
 func (q *jobQueue) submit(ctx context.Context, request submission) (*storedJob, error) {
 	job, err := q.store.accept(ctx, request)
 	if err == nil {
@@ -202,7 +187,6 @@ func (q *jobQueue) cancel(ctx context.Context, id string) (*storedJob, error) {
 	return job, nil
 }
 
-// acquire takes a free slot; every successful acquire needs one release.
 func (q *jobQueue) acquire() error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -231,8 +215,6 @@ func (q *jobQueue) notify() {
 	}
 }
 
-// drain stops taking new work, gives running work up to grace to finish, then cancels it and
-// waits for every slot and the claim loop. Canceled jobs return to the queue for one more try.
 func (q *jobQueue) drain(grace time.Duration) {
 	q.mu.Lock()
 	q.draining = true

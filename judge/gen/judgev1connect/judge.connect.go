@@ -45,13 +45,9 @@ const (
 
 // JudgeServiceClient is a client for the corecode.judge.v1.JudgeService service.
 type JudgeServiceClient interface {
-	// Ephemeral example execution. Disconnecting or canceling the RPC stops it.
 	Run(context.Context, *gen.RunRequest) (*gen.RunResult, error)
-	// Acknowledges a durable submission. Disconnecting does not cancel the job.
 	Submit(context.Context, *gen.SubmitRequest) (*gen.JobSnapshot, error)
 	GetJob(context.Context, *gen.JobRequest) (*gen.JobSnapshot, error)
-	// Queued work can cancel immediately; running work remains CANCELING until
-	// cleanup is confirmed. Already terminal jobs return their existing outcome.
 	CancelJob(context.Context, *gen.JobRequest) (*gen.JobSnapshot, error)
 }
 
@@ -139,13 +135,9 @@ func (c *judgeServiceClient) CancelJob(ctx context.Context, req *gen.JobRequest)
 
 // JudgeServiceHandler is an implementation of the corecode.judge.v1.JudgeService service.
 type JudgeServiceHandler interface {
-	// Ephemeral example execution. Disconnecting or canceling the RPC stops it.
 	Run(context.Context, *gen.RunRequest) (*gen.RunResult, error)
-	// Acknowledges a durable submission. Disconnecting does not cancel the job.
 	Submit(context.Context, *gen.SubmitRequest) (*gen.JobSnapshot, error)
 	GetJob(context.Context, *gen.JobRequest) (*gen.JobSnapshot, error)
-	// Queued work can cancel immediately; running work remains CANCELING until
-	// cleanup is confirmed. Already terminal jobs return their existing outcome.
 	CancelJob(context.Context, *gen.JobRequest) (*gen.JobSnapshot, error)
 }
 

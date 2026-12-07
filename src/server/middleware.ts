@@ -12,43 +12,18 @@ export class RequestError extends Error {
   }
 }
 
-// Host and CSRF checks, not authentication: Vercel Authentication gates the hosted site.
-export function protectRequest(appOrigin: string, hosted: boolean): (request: Request) => void {
-  const { host, port } = new URL(appOrigin);
-  const hosts = hosted
-    ? [host]
-    : ['127.0.0.1', 'localhost', '[::1]'].map((name) => `${name}:${port}`);
-  return (request) => {
-    // Only the app's own host name, which also stops DNS rebinding. Forwarding headers are ignored.
-    if (!hosts.includes(request.headers.get('host') ?? '')) {
-      throw new RequestError(
-        hosted
-          ? 'Use the configured production application.'
-          : 'This endpoint is available only through the local application.',
-        403,
-        'forbidden',
-      );
-    }
-    // Refuse other sites' requests, even reads: GET /api/jobs/:id would still reach the judge.
-    const origin = request.headers.get('origin');
-    if (
-      (origin !== null && origin !== appOrigin) ||
-      request.headers.get('sec-fetch-site') === 'cross-site'
-    ) {
-      throw new RequestError('This browser origin is not allowed.', 403, 'forbidden');
-    }
-    // A custom header makes any other origin send a CORS preflight, which this API never approves.
-    if (
-      request.method !== 'GET' &&
-      request.method !== 'HEAD' &&
-      request.headers.get('x-code-practice-client') !== '1'
-    ) {
-      throw new RequestError('Use the application to save progress.', 403, 'forbidden');
-    }
-  };
+export function protectRequest(request: Request, hosted: boolean) {
+  const host = request.headers.get('host')?.replace(/:\d+$/, '') ?? '';
+  if (!hosted && !['127.0.0.1', 'localhost', '[::1]'].includes(host))
+    throw new RequestError(
+      'This endpoint is available only through the local application.',
+      403,
+      'forbidden',
+    );
+  if (request.method !== 'GET' && request.headers.get('x-code-practice-client') !== '1')
+    throw new RequestError('Use the application to save progress.', 403, 'forbidden');
 }
 
-// A write's JSON body. Vercel refuses bodies over 4.5 MB before they reach the API.
 export async function jsonBody(c: Context): Promise<unknown> {
   try {
     return await c.req.json();
@@ -57,7 +32,6 @@ export async function jsonBody(c: Context): Promise<unknown> {
   }
 }
 
-// Every API error has the same shape: { error, code }.
 export function errorResponse(c: Context, error: unknown): Response {
   if (error instanceof ZodError)
     return c.json(
@@ -67,10 +41,7 @@ export function errorResponse(c: Context, error: unknown): Response {
   if (error instanceof RequestError)
     return c.json({ error: error.message, code: error.code }, error.status as ContentfulStatusCode);
   return c.json(
-    {
-      error: 'The database is temporarily unavailable.',
-      code: 'storage_unavailable',
-    },
+    { error: 'The database is temporarily unavailable.', code: 'storage_unavailable' },
     503,
   );
 }

@@ -74,20 +74,10 @@ async function fixtureDatabase() {
   return { pool, actualPool, products, queries };
 }
 
-/**
- * A spec's `fixtures` and `check` are function expressions that may use these helpers
- * by name. `fixtures` supplies the modules a submission imports (auth.js, users.js,
- * axios); `check` exercises the submitted function for the case's variant.
- */
 const helpers = { assert, express, request, response, deferred, deadline };
 const specFunction = (source) =>
   new Function(...Object.keys(helpers), `return (${source});`)(...Object.values(helpers));
 
-/**
- * Grades backend exercises against disposable requests, services, and database fixtures.
- * Checks receive { candidate, variant, res, next, calls, fixtures, database }; `database`
- * provides the products/users pool, also exposed to the submission as `pool`.
- */
 export async function gradeBackendCase(spec, test, load) {
   const calls = [];
   const context = {
@@ -102,7 +92,6 @@ export async function gradeBackendCase(spec, test, load) {
     context.fixtures.pool = context.database.pool;
   }
   if (spec.fixtures) specFunction(spec.fixtures)(context);
-  // The compiled submission reads these fixtures when it is imported.
   globalThis.__fixtures = context.fixtures;
   try {
     const candidate = await load();

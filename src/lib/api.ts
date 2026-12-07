@@ -1,4 +1,3 @@
-// An error response from the practice API, with its HTTP status.
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -8,11 +7,6 @@ export class ApiError extends Error {
   }
 }
 
-/**
- * Same-origin JSON request. Requests with a body send the header the API requires
- * for writes. `failure` replaces the API's message for an unsuccessful response.
- * The body is returned as `T` unchecked: the API's handlers return the types in src/shared.
- */
 export async function requestJson<T>(
   path: string,
   {
@@ -44,7 +38,6 @@ export async function requestJson<T>(
       'Sign in with an account that can access this app, then reload.',
       response.status,
     );
-  // Not an API response (for example, a proxy error page): no status to act on.
   if (!response.headers.get('content-type')?.includes('application/json'))
     throw new Error('The practice API is unavailable. Please retry.');
   const value: unknown = await response.json();

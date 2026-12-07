@@ -1,10 +1,8 @@
 import { Box, Group, Paper, RingProgress, Stack, Text, Title } from '@mantine/core';
 import { BarChart3 } from 'lucide-react';
-import type { Problem } from '../shared/catalog';
-import type { ProgressData } from '../shared/progress';
+import type { Problem, ProgressData } from '../shared';
 import { DIFFICULTIES, DIFFICULTY_COLORS } from '../lib/theme';
 
-// Solved counts per difficulty, and a ring with one colored section per difficulty.
 export default function ProgressSidebar({
   problems,
   progress,
@@ -52,7 +50,6 @@ export default function ProgressSidebar({
             roundCaps
             role="img"
             aria-label={`${solved} of ${problems.length} problems solved`}
-            // Round caps would draw an empty difficulty as a dot, so skip those.
             sections={totals
               .filter((item) => item.solved > 0)
               .map((item) => ({

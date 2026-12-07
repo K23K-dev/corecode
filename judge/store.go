@@ -13,7 +13,6 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
-// jobStore holds every query the judge runs.
 type jobStore struct{ pool *pgxpool.Pool }
 
 var (
@@ -22,11 +21,9 @@ var (
 	errSubmissionReused = errors.New("That submission ID was already used for different input.")
 	errJobNotFound      = errors.New("Job not found.")
 	errDatabase         = errors.New("The database is temporarily unavailable.")
-	// Another judge took the job over after this one's lease expired.
-	errJobOwnership = errors.New("job lease is no longer owned")
+	errJobOwnership     = errors.New("job lease is no longer owned")
 )
 
-// databaseError hides a failed query's details; only a canceled request keeps its own error.
 func databaseError(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -36,7 +33,6 @@ func databaseError(ctx context.Context) error {
 
 type submission struct{ id, problemID, version, code string }
 
-// fingerprint identifies a submission's input, so a retry of its UUID can be told apart from reuse.
 func (s submission) fingerprint() string {
 	data, _ := json.Marshal(struct{ ProblemID, ProblemVersion, Code string }{s.problemID, s.version, s.code})
 	digest := sha256.Sum256(data)
@@ -74,8 +70,6 @@ func scanJob(row pgx.Row) (*storedJob, error) {
 	return job, nil
 }
 
-// gradingSpec returns one problem version's grading spec, even after the problem changed: the
-// version a submission was accepted with, or the one a Run was sent.
 func (s *jobStore) gradingSpec(ctx context.Context, problemID, version string) ([]byte, error) {
 	var spec []byte
 	err := s.pool.QueryRow(ctx, `SELECT content FROM grading_specs WHERE problem_id = $1 AND problem_version = $2`,
@@ -100,10 +94,6 @@ func (s *jobStore) find(ctx context.Context, id string) (*storedJob, error) {
 	return job, nil
 }
 
-// accept stores a submission once, in one idempotent statement. A retry of the same UUID inserts
-// nothing and gets the stored job back, even after the problem changed; the primary key makes
-// concurrent retries wait for the first insert instead of duplicating it. Reusing the UUID for
-// different input is refused. A foreign key ties the job to the exact grading spec it will use.
 func (s *jobStore) accept(ctx context.Context, request submission) (*storedJob, error) {
 	fingerprint := request.fingerprint()
 	job, err := scanJob(s.pool.QueryRow(ctx, `
@@ -120,7 +110,6 @@ func (s *jobStore) accept(ctx context.Context, request submission) (*storedJob, 
 	case !errors.Is(err, pgx.ErrNoRows):
 		return nil, databaseError(ctx)
 	}
-	// Nothing was inserted: the UUID is already stored, or the problem isn't current.
 	existing, err := s.find(ctx, request.id)
 	switch {
 	case errors.Is(err, errJobNotFound):
@@ -133,8 +122,6 @@ func (s *jobStore) accept(ctx context.Context, request submission) (*storedJob, 
 	return existing, nil
 }
 
-// claim takes the oldest queued job, or one whose judge stopped (its lease expired), under a new
-// owner token that fences out any earlier owner. A job interrupted twice is claimed only to fail it.
 func (s *jobStore) claim(ctx context.Context) (*claimedJob, error) {
 	job := &claimedJob{}
 	err := s.pool.QueryRow(ctx, `
@@ -142,11 +129,9 @@ func (s *jobStore) claim(ctx context.Context) (*claimedJob, error) {
 			SELECT id, state <> 'queued' AND attempts >= 2 AS exhausted
 			FROM jobs
 			WHERE state = 'queued'
-			   -- A started job whose lease ran out: its judge stopped.
 			   OR (state IN ('running', 'canceling') AND lease_until <= clock_timestamp())
 			ORDER BY created_at, id
 			LIMIT 1
-			-- Another judge claiming at the same moment skips this row instead of waiting.
 			FOR UPDATE SKIP LOCKED
 		), owner AS (SELECT gen_random_uuid() AS token)
 		UPDATE jobs j
@@ -172,8 +157,6 @@ func (s *jobStore) claim(ctx context.Context) (*claimedJob, error) {
 	return job, nil
 }
 
-// finish saves a job's outcome with finish_execution, which also writes its history row, but only
-// while this judge still owns the job's lease.
 func (s *jobStore) finish(ctx context.Context, job *claimedJob, result *judgev1.RunResult, failure string, retry bool) error {
 	var encoded []byte
 	if result != nil {
@@ -191,8 +174,6 @@ func (s *jobStore) finish(ctx context.Context, job *claimedJob, result *judgev1.
 	return err
 }
 
-// cancel ends a queued job at once and marks a running one canceling, so its judge stops it.
-// A finished job is returned unchanged.
 func (s *jobStore) cancel(ctx context.Context, id string) (*storedJob, error) {
 	job, err := scanJob(s.pool.QueryRow(ctx, `
 		UPDATE jobs

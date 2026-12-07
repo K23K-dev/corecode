@@ -9,7 +9,7 @@ import { EditorView, keymap } from '@codemirror/view';
 import { indentUnit } from '@codemirror/language';
 import { useMemo } from 'react';
 import { EditorState, Prec, type Extension } from '@codemirror/state';
-import { MAX_CODE_BYTES, MAX_CODE_CHARACTERS } from '../shared/progress';
+import { MAX_CODE_BYTES, MAX_CODE_CHARACTERS } from '../shared';
 import {
   acceptCompletion,
   closeCompletion,
@@ -17,13 +17,11 @@ import {
   autocompletion,
 } from '@codemirror/autocomplete';
 
-// The VS Code dark theme supplies the colors; this sets the 16px code font and 24px lines.
 const font = EditorView.theme({
   '&': { fontSize: '16px' },
   '.cm-scroller': { fontFamily: 'var(--mantine-font-family-monospace)', lineHeight: '24px' },
   '&.cm-focused': { outline: 'none' },
 });
-// Syntax support for each problem language; Python also indents by four spaces.
 const languages: Record<string, Extension> = {
   Python: [python(), indentUnit.of('    ')],
   JavaScript: javascript(),
@@ -39,13 +37,11 @@ const editingKeys = Prec.highest(
       key: 'Escape',
       run: (view) => {
         const closed = closeCompletion(view);
-        // This runs before CodeMirror's own Escape handling, so re-enable its Escape-then-Tab exit.
         view.setTabFocusMode(2_000);
         return closed;
       },
     },
     { key: 'Tab', run: acceptCompletion },
-    // The page handles Ctrl+(Shift+)Enter: skip the editor's newline but let the event through.
     { key: 'Mod-Enter', run: () => true, shift: () => true },
     ...completionKeymap.filter((binding) => binding.key !== 'Escape'),
   ]),
@@ -104,7 +100,6 @@ export default function CodeEditor({
     [language, onLimit, readOnly],
   );
   return (
-    // Fill the space the page gives the editor; `height` sizes the inner editor, `style` its wrapper.
     <CodeMirror
       value={code}
       onChange={onChange}

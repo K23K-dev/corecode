@@ -3,14 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Group, NativeSelect, Paper, Text, Title } from '@mantine/core';
 import { RotateCcw } from 'lucide-react';
-import type { Problem } from '../shared/catalog';
+import type { Problem } from '../shared';
 
-/**
- * Runs inside the preview page, which gets this function's source as text. So it can only use
- * browser globals, never anything else from this file.
- */
+// Sent to the preview page as source text, so it can use only browser globals.
 function previewScript(assets: Record<string, string>) {
-  // Links and forms stay on the preview page.
   document.addEventListener(
     'click',
     (event) => {
@@ -19,26 +15,21 @@ function previewScript(assets: Record<string, string>) {
     true,
   );
   document.addEventListener('submit', (event) => event.preventDefault(), true);
-  // Swap image file names for the problem's bundled images.
   for (const image of document.images) {
     const source = image.getAttribute('src') ?? '';
     if (Object.hasOwn(assets, source)) image.src = assets[source];
   }
-  // Report the page's height, so the preview frame can fit it.
   new ResizeObserver(() => {
     parent.postMessage({ previewHeight: document.documentElement.offsetHeight }, '*');
   }).observe(document.documentElement);
 }
 
-// Authored text must not end the <style> or <script> element early.
 const escapeEndTags = (text: string) => text.replaceAll('</', '<\\/');
 
-// The preview page: the problem's target HTML and CSS, with the script above.
 function previewDocument(problem: Problem) {
   const preview = problem.preview!;
   const css = `html, body { margin: 0; }\n${preview.css ?? ''}\n${problem.extension === 'css' ? problem.referenceCode : ''}`;
   const html = problem.extension === 'html' ? problem.referenceCode : (preview.html ?? '');
-  // JavaScript problems run the reference solution, then the preview's setup code.
   const solution =
     problem.extension === 'js'
       ? `${problem.referenceCode}\nconst candidate = ${problem.entryPoint};\n${preview.setup ?? 'candidate();'}`
@@ -54,7 +45,6 @@ function previewDocument(problem: Problem) {
   <body>${html}<script type="module">${escapeEndTags(script)}</script></body></html>`;
 }
 
-// Displays the authored target, never the learner's editor contents.
 export default function FrontendPreview({ problem }: { problem: Problem }) {
   const canvas = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -122,13 +112,11 @@ export default function FrontendPreview({ problem }: { problem: Problem }) {
           </Button>
         </Group>
       </Group>
-      {/* The target is authored for a light page. */}
       <Paper withBorder bg="white" c="dark.9" p="md" style={{ overflow: 'hidden' }}>
         <div ref={canvas}>
           <div
             style={{ width: viewportWidth * scale, height: height * scale, marginInline: 'auto' }}
           >
-            {/* Runs in an opaque origin: no access to this page, cookies, or storage. */}
             <iframe
               key={reset}
               ref={frame}

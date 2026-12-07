@@ -85,7 +85,6 @@ async function compile(code, spec, backend) {
   return result.outputFiles[0].text;
 }
 
-// Compiles and grades one frontend or backend submission in a fresh Docker sandbox.
 async function gradeSubmission(request) {
   const started = performance.now();
   let stdout = '',
@@ -94,7 +93,6 @@ async function gradeSubmission(request) {
   const append = (text) => {
     if (stdout.length < MAX_OUTPUT) stdout += bounded(text, MAX_OUTPUT - stdout.length);
   };
-  // Every console method prints into the result's stdout, never onto the real one with the JSON.
   const capture = new Writable({
     write(chunk, _encoding, done) {
       append(String(chunk));
@@ -104,14 +102,11 @@ async function gradeSubmission(request) {
   globalThis.console = new Console({ stdout: capture });
   const results = [];
   try {
-    // The spec is trusted: the judge loads it from the database.
     const spec = request.spec;
     const backend = request.problemId.startsWith('backend-');
     const mode = request.mode;
     const tests = mode === 'example' ? spec.cases.slice(0, 1) : spec.cases;
     const compiled = await compile(request.code, spec, backend);
-    // Playwright's defaults already run headless, without Chromium's own sandbox (the container
-    // is the boundary), and without background networking or updates.
     if (!backend)
       browser = await chromium.launch({ executablePath: '/usr/bin/chromium', timeout: 5000 });
     for (let index = 0; index < tests.length; index++) {
@@ -186,7 +181,6 @@ async function gradeSubmission(request) {
   };
 }
 
-// The judge sends one JSON request on stdin; the result goes to stdout.
 let result;
 try {
   result = await gradeSubmission(await json(process.stdin));

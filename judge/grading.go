@@ -19,9 +19,6 @@ type execution struct {
 	cases              int
 }
 
-// newExecution builds the grader's stdin. A CHECK constraint on grading_specs guarantees 1–32
-// cases; a runtime without a grader image (older specs allowed "shell") is refused here, so its
-// job fails for good instead of retrying. Run grades only the first case.
 func newExecution(problemID, version, code, mode string, spec []byte) (execution, error) {
 	var parsed struct {
 		Runtime string            `json:"runtime"`
@@ -47,7 +44,6 @@ func newExecution(problemID, version, code, mode string, spec []byte) (execution
 	return execution{runtime: parsed.Runtime, payload: payload.Bytes(), cases: cases}, nil
 }
 
-// grade runs one execution. Code that breaks a limit gets a result saying so, not an error.
 func grade(ctx context.Context, executor *executor, input execution) (*judgev1.RunResult, error) {
 	started := time.Now()
 	output, err := executor.run(ctx, input.runtime, input.container, input.payload)
@@ -59,7 +55,6 @@ func grade(ctx context.Context, executor *executor, input execution) (*judgev1.R
 	if err != nil {
 		return nil, err
 	}
-	// The grader prints its result as JSON, with one entry per case unless it reports an error.
 	result := &judgev1.RunResult{}
 	if (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(output, result) != nil ||
 		(result.GetError() == "" && len(result.Cases) != input.cases) {

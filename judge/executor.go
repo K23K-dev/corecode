@@ -17,15 +17,12 @@ import (
 
 const maxExecutionOutput = 512000
 
-// Every grading container carries this label, so the next judge start can remove leftovers.
 const judgeLabel = "code-practice.judge"
 
-// The grader image for each runtime; npm run judge:images builds them.
 var graderImages = map[string]string{
 	"python": "cp-practice-python:3", "sql": "cp-practice-python:3", "javascript": "coding-practice-js:4",
 }
 
-// limitError means the learner's code broke a limit. It becomes the result's error, not a failure.
 type limitError string
 
 func (e limitError) Error() string { return string(e) }
@@ -38,11 +35,8 @@ const (
 
 var errContainerFailed = errors.New("The execution container failed. Try again shortly.")
 
-// executor runs each grader in a fresh Docker container and always removes it.
 type executor struct{ docker *client.Client }
 
-// prepare waits for Docker and both grader images, then removes containers an earlier judge left.
-// It returns false if the judge stops first.
 func (e *executor) prepare(ctx context.Context) bool {
 	for waiting := false; ; waiting = true {
 		if e.removeLeftovers(ctx) == nil {
@@ -80,8 +74,6 @@ func (e *executor) removeLeftovers(ctx context.Context) error {
 	return nil
 }
 
-// run gives one payload to a grader with a 20-second limit and returns the grader's stdout.
-// Errors are ctx's own (Stop, a canceled Run, or shutdown), a limitError, or errContainerFailed.
 func (e *executor) run(ctx context.Context, runtime, name string, payload []byte) ([]byte, error) {
 	runCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -105,10 +97,8 @@ func (e *executor) run(ctx context.Context, runtime, name string, payload []byte
 	if name == "" {
 		name = "cp-job-" + rand.Text()
 	}
-	// Removing by name also covers a create that finished in Docker after timing out here.
 	defer e.remove(name)
-	// Attach before starting, so no output is missed. Setup finishes even if Stop arrives, so no
-	// half-made container remains.
+	// Setup finishes even if Stop arrives, so no half-made container remains.
 	setupCtx, finishSetup := context.WithTimeout(context.WithoutCancel(runCtx), 10*time.Second)
 	defer finishSetup()
 	created, err := e.docker.ContainerCreate(setupCtx, executionContainer(image, name, inspected.Config.Entrypoint))
@@ -123,7 +113,6 @@ func (e *executor) run(ctx context.Context, runtime, name string, payload []byte
 	}
 	defer stream.Close()
 	finishSetup()
-	// A cancel or the time limit closes the stream, which ends both copies below.
 	stopClosing := context.AfterFunc(runCtx, stream.Close)
 	defer stopClosing()
 	if _, err = e.docker.ContainerStart(runCtx, created.ID, client.ContainerStartOptions{}); err != nil {
@@ -138,8 +127,6 @@ func (e *executor) run(ctx context.Context, runtime, name string, payload []byte
 		}
 		sent <- err
 	}()
-	// Read until the grader exits. Only stdout, which carries the result, is kept; stderr holds
-	// diagnostics that must not reach the learner.
 	var stdout cappedBuffer
 	if _, err = stdcopy.StdCopy(&stdout, io.Discard, stream.Reader); err != nil {
 		return failed(err)
@@ -180,8 +167,6 @@ func (e *executor) remove(name string) {
 	}
 }
 
-// No network, read-only root, no capabilities, 1 GiB memory, 2 CPUs, 256 processes,
-// and a hard kill at 25 s even if the judge itself stops watching.
 func executionContainer(image, name string, command []string) client.ContainerCreateOptions {
 	processLimit := int64(256)
 	return client.ContainerCreateOptions{
@@ -205,7 +190,6 @@ func executionContainer(image, name string, command []string) client.ContainerCr
 	}
 }
 
-// cappedBuffer holds the grader's stdout and fails once it would pass the output limit.
 type cappedBuffer struct{ bytes.Buffer }
 
 func (b *cappedBuffer) Write(p []byte) (int, error) {

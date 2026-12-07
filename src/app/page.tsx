@@ -16,7 +16,7 @@ import {
   Title,
 } from '@mantine/core';
 import { Search } from 'lucide-react';
-import type { Problem } from '../shared/catalog';
+import type { Problem } from '../shared';
 import { ProgressWarning, useAppData } from '../components/AppProvider';
 import ProblemTable from '../components/ProblemTable';
 import ProgressSidebar from '../components/ProgressSidebar';
@@ -24,11 +24,8 @@ import TopBar from '../components/TopBar';
 
 const MemoizedProgressSidebar = memo(ProgressSidebar);
 
-// Kept outside the page while the app is open, so the search and open decks survive visits to
-// problems.
 let remembered = { query: '', expanded: new Set<string>() };
 
-// "/": every problem by deck, with search and the progress sidebar.
 export default function ProblemListPage() {
   const { catalog, store } = useAppData();
   const { progress, stars } = useSyncExternalStore(store.subscribe, store.getSnapshot);
@@ -52,7 +49,6 @@ export default function ProblemListPage() {
   );
   const onStar = useCallback((id: string, value: boolean) => store.setStar(id, value), [store]);
 
-  // Each deck with its matching problems and solved count.
   const search = query.trim().toLowerCase();
   const groups = useMemo(
     () =>
@@ -70,13 +66,11 @@ export default function ProblemListPage() {
             solved: all.filter((problem) => progress[problem.id]?.solved).length,
           };
         })
-        // Decks without problems stay hidden; while searching, so do decks without matches.
         .filter((group) => group.total > 0 && (group.items.length > 0 || !search)),
     [catalog, progress, search],
   );
   function changeQuery(value: string) {
     setQuery(value);
-    // Searching opens every deck so the matches are visible.
     if (value.trim()) setExpanded(new Set(catalog.decks.map((deck) => deck.id)));
   }
   function clearSearch() {

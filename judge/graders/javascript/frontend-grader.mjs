@@ -1,7 +1,3 @@
-/**
- * Grades frontend exercises in the container's Chromium page, never a host browser.
- * A spec's `check` is a function expression that uses the helpers below by name.
- */
 export async function gradeFrontendCase({
   check: source,
   variant,
@@ -99,7 +95,6 @@ export async function gradeFrontendCase({
       all,
       button,
     };
-    // Bind the spec's check to the helpers above, then run it.
     const bind = new Function(...Object.keys(helpers), `return (${source});`);
     await bind(...Object.values(helpers))();
     return { passed: true, actual: 'All behavioral checks passed.' };
@@ -108,7 +103,6 @@ export async function gradeFrontendCase({
   }
 }
 
-// Layout exercises describe their page in the spec; every other exercise renders into #root.
 export function createFrontendFixture(spec, variant) {
   if (!spec.fixture) return { width: 900, html: '<div id="root"></div>' };
   return new Function(`return (${spec.fixture});`)()(variant);

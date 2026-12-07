@@ -1,16 +1,13 @@
 import type { Pool, PoolClient } from 'pg';
-import type { Catalog } from '../shared/catalog';
 import {
   applyProgressChanges,
-  MAX_PROBLEMS,
   type Attempt,
+  type Catalog,
   type ProgressChanges,
   type ProgressData,
   type ProgressState,
-} from '../shared/progress';
-import { RequestError } from './middleware';
+} from '../shared';
 
-// Every active deck, and the current version of every active problem, in display order.
 export async function readCatalog(pool: Pool): Promise<Catalog> {
   const [decks, problems] = await Promise.all([
     pool.query<{ content: Catalog['decks'][number] }>(`
@@ -32,14 +29,9 @@ export async function readCatalog(pool: Pool): Promise<Catalog> {
 }
 
 type Draft = { draft: string; updatedAt: string };
-// revision is a bigint, which pg returns as a string.
 type ProfileRow = { revision: string; drafts: Record<string, Draft>; stars: string[] };
 type HistoryRow = { problem_id: string; solved: boolean; attempts: Attempt[] };
 
-/**
- * Drafts and stars come from `profile`. Each problem's solved flag and latest 20 attempts come
- * from submission history, the only place they're stored.
- */
 export async function readState(client: Pool | PoolClient): Promise<ProgressState> {
   const {
     rows: [profile],
@@ -60,7 +52,6 @@ export async function readState(client: Pool | PoolClient): Promise<ProgressStat
   const progress: ProgressData = {};
   for (const [id, { draft, updatedAt }] of Object.entries(profile.drafts))
     progress[id] = { draft, updatedAt, solved: false, attempts: [] };
-  // A problem submitted without a saved draft shows its latest submitted code.
   for (const { problem_id: id, solved, attempts } of history) {
     const latest = attempts[attempts.length - 1];
     const saved = progress[id] ?? { draft: latest.code, updatedAt: latest.at };
@@ -69,15 +60,12 @@ export async function readState(client: Pool | PoolClient): Promise<ProgressStat
   return { revision: Number(profile.revision), progress, stars: profile.stars };
 }
 
-// Apply autosaved changes under the profile row lock. Only drafts and stars are stored.
 export async function writeState(pool: Pool, changes: ProgressChanges): Promise<ProgressState> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     await client.query('SELECT id FROM profile WHERE id = 1 FOR UPDATE');
     const next = applyProgressChanges(await readState(client), changes);
-    if (Object.keys(next.progress).length > MAX_PROBLEMS || next.stars.length > MAX_PROBLEMS)
-      throw new RequestError('Progress supports at most 1,000 saved problems and stars.');
     const drafts: Record<string, Draft> = {};
     for (const [id, { draft, updatedAt }] of Object.entries(next.progress))
       drafts[id] = { draft, updatedAt };
@@ -89,7 +77,6 @@ export async function writeState(pool: Pool, changes: ProgressChanges): Promise<
       [JSON.stringify(drafts), JSON.stringify(next.stars)],
     );
     await client.query('COMMIT');
-    // The merged state is exactly what was stored, so it isn't read back.
     return { revision: Number(revision), ...next };
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});

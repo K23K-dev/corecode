@@ -3,7 +3,6 @@ import { Alert, Button, Code, EmptyState, Group, Loader, Stack, Text } from '@ma
 import { Check, CircleAlert, CircleCheck, Terminal, X } from 'lucide-react';
 import type { Execution } from '../lib/useRunner';
 
-// One labeled output box; a colored edge marks a passing or failing value.
 function Value({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
     <section aria-label={label}>

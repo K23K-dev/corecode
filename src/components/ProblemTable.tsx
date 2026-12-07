@@ -1,11 +1,9 @@
 import { memo } from 'react';
 import { ActionIcon, Table, Text, UnstyledButton } from '@mantine/core';
 import { Circle, CircleCheck, FileText, Star } from 'lucide-react';
-import type { Problem } from '../shared/catalog';
-import type { ProgressData } from '../shared/progress';
+import type { Problem, ProgressData } from '../shared';
 import { DIFFICULTY_COLORS } from '../lib/theme';
 
-// Opening a deck changes only its disclosure shell, not its problem rows.
 const ProblemTable = memo(function ProblemTable({
   items,
   label,
@@ -35,7 +33,6 @@ const ProblemTable = memo(function ProblemTable({
       </Table.Thead>
       <Table.Tbody>
         {items.map((problem) => {
-          // Solved comes only from an accepted submission.
           const solved = Boolean(progress[problem.id]?.solved);
           const isStarred = stars.has(problem.id);
           return (
@@ -43,7 +40,6 @@ const ProblemTable = memo(function ProblemTable({
               key={problem.id}
               style={{ cursor: 'pointer' }}
               onClick={(event) => {
-                // The whole row opens the problem; its buttons keep their own actions.
                 if (event.target instanceof Element && event.target.closest('button')) return;
                 onSelect(problem);
               }}

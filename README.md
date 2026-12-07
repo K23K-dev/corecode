@@ -30,13 +30,12 @@ Problems, grading cases, and progress live in Neon.
 - `src/components/`: React components, built from Mantine components.
 - `src/lib/`: browser code: `api.ts` (fetch), `progress-store.ts` (saved progress and
   autosave), `useRunner.ts` (Run, Submit, and Stop), and `theme.ts` (the Mantine theme).
-- `src/shared/`: the types both sides use: `catalog.ts`, `progress.ts`, and `submissions.ts`.
+- `src/shared.ts`: the types both sides use, and the merge that autosave applies.
 - `src/server/`: the backend.
-  - `router.ts`: every endpoint and its handler in one file (a Hono router), plus what runs
-    before each one.
+  - `router.ts`: every endpoint (a Hono router), the Zod schemas for request bodies, and what
+    runs before each endpoint.
   - `db.ts`: all the SQL.
   - `middleware.ts`: request checks, JSON parsing, and error responses.
-  - `validation.ts`: Zod schemas for every request body and URL parameter.
   - `config.ts`: environment, database pool, and judge setup.
   - `judge.ts`: the Go judge's gRPC client, with its generated code in `gen/`.
 - `judge/`: the Go gRPC judge (durable queue, Docker executor, grading). `judge.proto` is its
@@ -71,11 +70,10 @@ rebuilds the Docker grading images, and `npm run judge:build-linux` builds the j
 ## Vercel
 
 Use the **Next.js** framework preset with default build/output settings.
-Keep **Vercel Authentication → All Deployments** enabled: this app shares one
-personal profile. Set these variables in Production only:
+Keep **Vercel Authentication → All Deployments** enabled: the app has no sign-in of its own
+and shares one personal profile. Set these variables in Production only:
 
 - `POSTGRES_URL`: the existing Neon connection.
-- `APP_ORIGIN=https://corecode-alpha.vercel.app`: update and redeploy if the domain changes.
 - `JUDGE_URL`: the judge's HTTPS address, the same one used locally.
 - `JUDGE_TOKEN`: the same private token configured on the judge.
 

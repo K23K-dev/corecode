@@ -2,10 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { ApiError, requestJson } from './api';
 import type { ProgressStore } from './progress-store';
-import type { Problem } from '../shared/catalog';
-import type { JobSnapshot, RunResult } from '../shared/submissions';
+import type { JobSnapshot, Problem, RunResult } from '../shared';
 
-// The latest Run or Submit, as the Results panel shows it. `code` is what was sent.
 export type Execution = {
   mode: 'example' | 'submit';
   result?: RunResult;
@@ -16,15 +14,12 @@ export type Execution = {
 
 type Action = { controller: AbortController; jobId?: string };
 
-// Resolve after `ms`, or as soon as `signal` aborts.
 const pause = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
     setTimeout(resolve, ms);
     signal.addEventListener('abort', () => resolve(), { once: true });
   });
 
-// Sends a submission, retrying with the same UUID: the judge records it once however often it
-// arrives. A 4xx answer is final, since the problem changed or the input can never be accepted.
 async function send(body: object, signal: AbortSignal): Promise<JobSnapshot> {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -37,11 +32,10 @@ async function send(body: object, signal: AbortSignal): Promise<JobSnapshot> {
   }
 }
 
-// Polls once a second until the job finishes, backing off while its status is unavailable.
 async function watch(job: JobSnapshot, signal: AbortSignal, show: (job: JobSnapshot) => void) {
   let failures = 0;
   while (['queued', 'running', 'canceling'].includes(job.state)) {
-    await pause(failures ? Math.min(1000 * 2 ** (failures - 1), 8000) : 1000, signal);
+    await pause(1000 * (failures + 1), signal);
     try {
       job = await requestJson<JobSnapshot>(`/api/jobs/${job.jobId}`, { signal, timeoutMs: 30_000 });
       failures = 0;
@@ -57,8 +51,6 @@ async function watch(job: JobSnapshot, signal: AbortSignal, show: (job: JobSnaps
   return job;
 }
 
-// Run, Submit, and Stop. Leaving the page stops watching; a submission keeps running on the
-// judge, and its result appears under Submissions.
 export function useRunner(
   store: ProgressStore,
   problem: Problem,
@@ -142,7 +134,6 @@ export function useRunner(
     [store, problem, code, onStart],
   );
 
-  // Ctrl+Enter runs the example; Ctrl+Shift+Enter submits.
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       if (
@@ -158,8 +149,6 @@ export function useRunner(
     return () => window.removeEventListener('keydown', shortcut);
   }, [execute]);
 
-  // Stop: abandon a Run, or a submission the judge hasn't confirmed; cancel a confirmed one,
-  // which the next poll shows as canceling, then canceled.
   async function cancel() {
     const action = active.current;
     if (!action || stopping) return;

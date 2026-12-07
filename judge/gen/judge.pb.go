@@ -28,11 +28,9 @@ const (
 	JobState_JOB_STATE_QUEUED      JobState = 1
 	JobState_JOB_STATE_RUNNING     JobState = 2
 	JobState_JOB_STATE_CANCELING   JobState = 3
-	// Grading finished, including learner failures represented in RunResult.
-	JobState_JOB_STATE_COMPLETED JobState = 4
-	// Infrastructure or grading-spec failure, not a learner's failed case.
-	JobState_JOB_STATE_FAILED   JobState = 5
-	JobState_JOB_STATE_CANCELED JobState = 6
+	JobState_JOB_STATE_COMPLETED   JobState = 4
+	JobState_JOB_STATE_FAILED      JobState = 5
+	JobState_JOB_STATE_CANCELED    JobState = 6
 )
 
 // Enum value maps for JobState.
@@ -145,13 +143,11 @@ func (x *RunRequest) GetCode() string {
 }
 
 type SubmitRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// UUID supplied once by the caller and reused for retries of the same payload.
-	// Reusing it with different immutable input returns ALREADY_EXISTS.
-	SubmissionId   string `protobuf:"bytes,1,opt,name=submission_id,json=submissionId,proto3" json:"submission_id,omitempty"`
-	ProblemId      string `protobuf:"bytes,2,opt,name=problem_id,json=problemId,proto3" json:"problem_id,omitempty"`
-	ProblemVersion string `protobuf:"bytes,3,opt,name=problem_version,json=problemVersion,proto3" json:"problem_version,omitempty"`
-	Code           string `protobuf:"bytes,4,opt,name=code,proto3" json:"code,omitempty"`
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	SubmissionId   string                 `protobuf:"bytes,1,opt,name=submission_id,json=submissionId,proto3" json:"submission_id,omitempty"`
+	ProblemId      string                 `protobuf:"bytes,2,opt,name=problem_id,json=problemId,proto3" json:"problem_id,omitempty"`
+	ProblemVersion string                 `protobuf:"bytes,3,opt,name=problem_version,json=problemVersion,proto3" json:"problem_version,omitempty"`
+	Code           string                 `protobuf:"bytes,4,opt,name=code,proto3" json:"code,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -259,14 +255,13 @@ func (x *JobRequest) GetJobId() string {
 }
 
 type JobSnapshot struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	JobId     string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
-	ProblemId string                 `protobuf:"bytes,2,opt,name=problem_id,json=problemId,proto3" json:"problem_id,omitempty"`
-	State     JobState               `protobuf:"varint,4,opt,name=state,proto3,enum=corecode.judge.v1.JobState" json:"state,omitempty"`
-	Result    *RunResult             `protobuf:"bytes,8,opt,name=result,proto3" json:"result,omitempty"`
-	Error     *string                `protobuf:"bytes,9,opt,name=error,proto3,oneof" json:"error,omitempty"`
-	// Monotonically increases with each transition so clients can ignore old snapshots.
-	Revision      uint64 `protobuf:"varint,10,opt,name=revision,proto3" json:"revision,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	JobId         string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	ProblemId     string                 `protobuf:"bytes,2,opt,name=problem_id,json=problemId,proto3" json:"problem_id,omitempty"`
+	State         JobState               `protobuf:"varint,4,opt,name=state,proto3,enum=corecode.judge.v1.JobState" json:"state,omitempty"`
+	Result        *RunResult             `protobuf:"bytes,8,opt,name=result,proto3" json:"result,omitempty"`
+	Error         *string                `protobuf:"bytes,9,opt,name=error,proto3,oneof" json:"error,omitempty"`
+	Revision      uint64                 `protobuf:"varint,10,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -343,7 +338,6 @@ func (x *JobSnapshot) GetRevision() uint64 {
 	return 0
 }
 
-// Mirrors the existing UI result, independently of durable job metadata.
 type RunResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Cases         []*CaseResult          `protobuf:"bytes,1,rep,name=cases,proto3" json:"cases,omitempty"`

@@ -46,9 +46,6 @@ export const RunRequestSchema: GenMessage<RunRequest> = /*@__PURE__*/ messageDes
  */
 export type SubmitRequest = Message<'corecode.judge.v1.SubmitRequest'> & {
   /**
-   * UUID supplied once by the caller and reused for retries of the same payload.
-   * Reusing it with different immutable input returns ALREADY_EXISTS.
-   *
    * @generated from field: string submission_id = 1;
    */
   submissionId: string;
@@ -123,8 +120,6 @@ export type JobSnapshot = Message<'corecode.judge.v1.JobSnapshot'> & {
   error?: string | undefined;
 
   /**
-   * Monotonically increases with each transition so clients can ignore old snapshots.
-   *
    * @generated from field: uint64 revision = 10;
    */
   revision: bigint;
@@ -137,8 +132,6 @@ export type JobSnapshot = Message<'corecode.judge.v1.JobSnapshot'> & {
 export const JobSnapshotSchema: GenMessage<JobSnapshot> = /*@__PURE__*/ messageDesc(file_judge, 3);
 
 /**
- * Mirrors the existing UI result, independently of durable job metadata.
- *
  * @generated from message corecode.judge.v1.RunResult
  */
 export type RunResult = Message<'corecode.judge.v1.RunResult'> & {
@@ -235,15 +228,11 @@ export enum JobState {
   CANCELING = 3,
 
   /**
-   * Grading finished, including learner failures represented in RunResult.
-   *
    * @generated from enum value: JOB_STATE_COMPLETED = 4;
    */
   COMPLETED = 4,
 
   /**
-   * Infrastructure or grading-spec failure, not a learner's failed case.
-   *
    * @generated from enum value: JOB_STATE_FAILED = 5;
    */
   FAILED = 5,
@@ -260,15 +249,10 @@ export enum JobState {
 export const JobStateSchema: GenEnum<JobState> = /*@__PURE__*/ enumDesc(file_judge, 0);
 
 /**
- * Internal server-to-server API. The judge loads the exact private grading spec
- * from the database; callers cannot select a runtime or supply grading cases.
- *
  * @generated from service corecode.judge.v1.JudgeService
  */
 export const JudgeService: GenService<{
   /**
-   * Ephemeral example execution. Disconnecting or canceling the RPC stops it.
-   *
    * @generated from rpc corecode.judge.v1.JudgeService.Run
    */
   run: {
@@ -277,8 +261,6 @@ export const JudgeService: GenService<{
     output: typeof RunResultSchema;
   };
   /**
-   * Acknowledges a durable submission. Disconnecting does not cancel the job.
-   *
    * @generated from rpc corecode.judge.v1.JudgeService.Submit
    */
   submit: {
@@ -295,9 +277,6 @@ export const JudgeService: GenService<{
     output: typeof JobSnapshotSchema;
   };
   /**
-   * Queued work can cancel immediately; running work remains CANCELING until
-   * cleanup is confirmed. Already terminal jobs return their existing outcome.
-   *
    * @generated from rpc corecode.judge.v1.JudgeService.CancelJob
    */
   cancelJob: {
