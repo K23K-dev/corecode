@@ -1,9 +1,8 @@
-// An error response from the practice API, with its HTTP status and error code.
+// An error response from the practice API, with its HTTP status.
 export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
-    readonly code?: string,
   ) {
     super(message);
   }
@@ -48,13 +47,12 @@ export async function requestJson<T>(
   // Not an API response (for example, a proxy error page): no status to act on.
   if (!response.headers.get('content-type')?.includes('application/json'))
     throw new Error('The practice API is unavailable. Please retry.');
-  const value: unknown = JSON.parse(await response.text());
+  const value: unknown = await response.json();
   if (!response.ok) {
-    const { error, code } = (value ?? {}) as { error?: unknown; code?: unknown };
+    const { error } = (value ?? {}) as { error?: unknown };
     throw new ApiError(
       failure ?? (typeof error === 'string' ? error : 'The practice API request failed.'),
       response.status,
-      typeof code === 'string' ? code : undefined,
     );
   }
   return value as T;

@@ -8,7 +8,7 @@ import { css } from '@codemirror/lang-css';
 import { EditorView, keymap } from '@codemirror/view';
 import { indentUnit } from '@codemirror/language';
 import { useMemo } from 'react';
-import { EditorState, Prec } from '@codemirror/state';
+import { EditorState, Prec, type Extension } from '@codemirror/state';
 import { MAX_CODE_BYTES, MAX_CODE_CHARACTERS } from '../shared/progress';
 import {
   acceptCompletion,
@@ -23,15 +23,9 @@ const font = EditorView.theme({
   '.cm-scroller': { fontFamily: 'var(--mantine-font-family-monospace)', lineHeight: '24px' },
   '&.cm-focused': { outline: 'none' },
 });
-const pythonExtensions = [
-  python(),
-  indentUnit.of('    '),
-  EditorView.contentAttributes.of({ 'aria-label': 'Python solution editor', spellcheck: 'false' }),
-];
-const textExtensions = [
-  EditorView.contentAttributes.of({ 'aria-label': 'Solution editor', spellcheck: 'false' }),
-];
-const languages = {
+// Syntax support for each problem language; Python also indents by four spaces.
+const languages: Record<string, Extension> = {
+  Python: [python(), indentUnit.of('    ')],
   JavaScript: javascript(),
   React: javascript({ jsx: true }),
   TypeScript: javascript({ jsx: true, typescript: true }),
@@ -83,12 +77,11 @@ export default function CodeEditor({
   const extensions = useMemo(
     () => [
       font,
-      ...(language === 'Python'
-        ? pythonExtensions
-        : [
-            ...textExtensions,
-            ...(language in languages ? [languages[language as keyof typeof languages]] : []),
-          ]),
+      languages[language] ?? [],
+      EditorView.contentAttributes.of({
+        'aria-label': `${language} solution editor`,
+        spellcheck: 'false',
+      }),
       // Keep completion mounted while a run makes the editor read-only; its timers still use it.
       autocompletion({
         activateOnTyping: !readOnly,

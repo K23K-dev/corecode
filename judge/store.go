@@ -17,7 +17,6 @@ import (
 type jobStore struct{ pool *pgxpool.Pool }
 
 var (
-	errProblemNotFound  = errors.New("Problem not found.")
 	errProblemChanged   = errors.New("This problem changed. Refresh before submitting.")
 	errInvalidSpec      = errors.New("The grading spec is missing or invalid.")
 	errSubmissionReused = errors.New("That submission ID was already used for different input.")
@@ -75,30 +74,9 @@ func scanJob(row pgx.Row) (*storedJob, error) {
 	return job, nil
 }
 
-// currentSpec returns the grading spec of a problem's current version, the only one Run grades.
-func (s *jobStore) currentSpec(ctx context.Context, problemID, version string) ([]byte, error) {
-	var current string
-	var spec []byte
-	err := s.pool.QueryRow(ctx, `
-		SELECT p.current_version, s.content
-		FROM problems p
-		LEFT JOIN grading_specs s ON s.problem_id = p.id AND s.problem_version = p.current_version
-		WHERE p.id = $1 AND p.active`, problemID).Scan(&current, &spec)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return nil, errProblemNotFound
-	case err != nil:
-		return nil, databaseError(ctx)
-	case current != version:
-		return nil, errProblemChanged
-	case spec == nil:
-		return nil, errInvalidSpec
-	}
-	return spec, nil
-}
-
-// storedSpec returns the exact spec a submission was accepted with, even after its problem changed.
-func (s *jobStore) storedSpec(ctx context.Context, problemID, version string) ([]byte, error) {
+// gradingSpec returns one problem version's grading spec, even after the problem changed: the
+// version a submission was accepted with, or the one a Run was sent.
+func (s *jobStore) gradingSpec(ctx context.Context, problemID, version string) ([]byte, error) {
 	var spec []byte
 	err := s.pool.QueryRow(ctx, `SELECT content FROM grading_specs WHERE problem_id = $1 AND problem_version = $2`,
 		problemID, version).Scan(&spec)

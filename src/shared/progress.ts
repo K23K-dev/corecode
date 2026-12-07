@@ -12,15 +12,10 @@ export type Attempt = {
   passed: number;
   total: number;
   status: 'accepted' | 'failed' | 'error';
-  durationMs: number;
-  problemVersion?: string | null;
 };
 type ProblemProgress = { draft: string; updatedAt: string; solved: boolean; attempts: Attempt[] };
-export type ProgressData = {
-  version: 1;
-  // Each problem's saved entry. Renaming "exercises" would need a migration of stored data.
-  exercises: Record<string, ProblemProgress>;
-};
+// Each problem's draft, solved flag, and latest attempts, by problem ID.
+export type ProgressData = Record<string, ProblemProgress>;
 export type ProgressState = { revision: number; progress: ProgressData; stars: string[] };
 
 // Unsaved edits: the latest draft and star per problem.
@@ -36,11 +31,11 @@ export const noChanges = (): ProgressChanges => ({ drafts: {}, stars: {} });
  * Solved flags come only from the judge.
  */
 export function applyProgressChanges(state: ProgressState, changes: ProgressChanges) {
-  const exercises = { ...state.progress.exercises };
+  const progress = { ...state.progress };
   for (const [id, draft] of Object.entries(changes.drafts)) {
-    const previous = exercises[id];
+    const previous = progress[id];
     if (!previous || Date.parse(draft.at) > Date.parse(previous.updatedAt))
-      exercises[id] = {
+      progress[id] = {
         ...(previous ?? { solved: false, attempts: [] }),
         draft: draft.value,
         updatedAt: draft.at,
@@ -51,5 +46,5 @@ export function applyProgressChanges(state: ProgressState, changes: ProgressChan
     if (starred) stars.add(id);
     else stars.delete(id);
   }
-  return { progress: { version: 1 as const, exercises }, stars: [...stars].sort() };
+  return { progress, stars: [...stars].sort() };
 }

@@ -139,7 +139,7 @@ func (q *jobQueue) work(ctx context.Context, job *claimedJob) {
 }
 
 func (q *jobQueue) gradeJob(ctx context.Context, job *claimedJob) (*judgev1.RunResult, error) {
-	spec, err := q.store.storedSpec(ctx, job.problemID, job.problemVersion)
+	spec, err := q.store.gradingSpec(ctx, job.problemID, job.problemVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -151,9 +151,10 @@ func (q *jobQueue) gradeJob(ctx context.Context, job *claimedJob) (*judgev1.RunR
 	return grade(ctx, q.executor, input)
 }
 
-// run grades the first case right away in a free slot. Nothing is saved.
+// run grades the first case of the version the page shows, right away in a free slot. Nothing
+// is saved.
 func (q *jobQueue) run(ctx context.Context, problemID, version, code string) (*judgev1.RunResult, error) {
-	spec, err := q.store.currentSpec(ctx, problemID, version)
+	spec, err := q.store.gradingSpec(ctx, problemID, version)
 	if err != nil {
 		return nil, err
 	}

@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
-	"time"
 
 	"connectrpc.com/connect"
 	judgev1 "github.com/K23K-dev/corecode/judge/gen"
@@ -43,7 +42,8 @@ func authenticate(token string, next http.Handler) http.Handler {
 	})
 }
 
-// rpcServer implements JudgeService: it checks input and turns errors into gRPC statuses.
+// rpcServer implements JudgeService: it checks input and turns errors into gRPC statuses. Each
+// call's deadline is the gRPC timeout its caller sent.
 type rpcServer struct {
 	judgev1connect.UnimplementedJudgeServiceHandler
 	queue *jobQueue
@@ -66,8 +66,6 @@ func (s *rpcServer) Submit(ctx context.Context, request *judgev1.SubmitRequest) 
 	if err := checkProblem(request.ProblemId, request.ProblemVersion, request.Code); err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
 	job, err := s.queue.submit(ctx, submission{id, request.ProblemId, request.ProblemVersion, request.Code})
 	return snapshot(job), rpcError(err)
 }
@@ -77,8 +75,6 @@ func (s *rpcServer) GetJob(ctx context.Context, request *judgev1.JobRequest) (*j
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
 	job, err := s.store.find(ctx, id)
 	return snapshot(job), rpcError(err)
 }
@@ -88,8 +84,6 @@ func (s *rpcServer) CancelJob(ctx context.Context, request *judgev1.JobRequest) 
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
 	job, err := s.queue.cancel(ctx, id)
 	return snapshot(job), rpcError(err)
 }
@@ -124,7 +118,6 @@ func invalidArgument(message string) error {
 var statusCodes = map[error]connect.Code{
 	context.Canceled:         connect.CodeCanceled,
 	context.DeadlineExceeded: connect.CodeDeadlineExceeded,
-	errProblemNotFound:       connect.CodeNotFound,
 	errJobNotFound:           connect.CodeNotFound,
 	errSubmissionReused:      connect.CodeAlreadyExists,
 	errProblemChanged:        connect.CodeFailedPrecondition,

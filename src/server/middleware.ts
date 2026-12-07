@@ -2,8 +2,6 @@ import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { ZodError } from 'zod';
 
-const MAX_BODY_BYTES = 10 * 1024 * 1024;
-
 export class RequestError extends Error {
   constructor(
     message: string,
@@ -50,20 +48,12 @@ export function protectRequest(appOrigin: string, hosted: boolean): (request: Re
   };
 }
 
-// A write's JSON body of at most 10 MiB, checked before reading and again after.
+// A write's JSON body. Vercel refuses bodies over 4.5 MB before they reach the API.
 export async function jsonBody(c: Context): Promise<unknown> {
-  const tooLarge = new RequestError(
-    'Save request exceeds the 10 MiB limit.',
-    413,
-    'payload_too_large',
-  );
-  if (Number(c.req.header('content-length')) > MAX_BODY_BYTES) throw tooLarge;
-  const bytes = await c.req.arrayBuffer();
-  if (bytes.byteLength > MAX_BODY_BYTES) throw tooLarge;
   try {
-    return JSON.parse(new TextDecoder().decode(bytes));
+    return await c.req.json();
   } catch {
-    throw new RequestError('Save request contains invalid JSON.');
+    throw new RequestError('The request body is not valid JSON.');
   }
 }
 

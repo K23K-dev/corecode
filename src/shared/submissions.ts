@@ -9,13 +9,10 @@ type CaseResult = {
   passed?: boolean;
   error?: string;
 };
-export type RunResult = { cases: CaseResult[]; stdout: string; durationMs: number; error?: string };
+export type RunResult = { cases: CaseResult[]; stdout: string; error?: string };
 export type JobSnapshot = {
   jobId: string;
-  problemId: string;
   state: 'queued' | 'running' | 'canceling' | 'completed' | 'failed' | 'canceled';
   result?: RunResult;
   error?: string;
-  // The judge's uint64 revision, as a decimal string.
-  revision: string;
 };

@@ -33,7 +33,7 @@ import { ProgressWarning, useAppData } from '../../../components/AppProvider';
 import type { ProblemTab } from '../../../components/ProblemPanel';
 import Results from '../../../components/Results';
 import TopBar from '../../../components/TopBar';
-import { useRunner } from '../../../hooks/useRunner';
+import { useRunner } from '../../../lib/useRunner';
 
 const CodeEditor = dynamic(() => import('../../../components/CodeEditor'), { ssr: false });
 const ProblemPanel = dynamic(() => import('../../../components/ProblemPanel'));
@@ -71,11 +71,12 @@ function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: Pr
   const router = useRouter();
   const { catalog, store } = useAppData();
   const problems = catalog.problems;
-  const { progress: data } = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const { progress } = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const saved = progress[problem.id];
   const [showReset, setShowReset] = useState(false);
   const [mobilePane, setMobilePane] = useState('problem');
-  const code = data.exercises[problem.id]?.draft ?? problem.starterCode;
-  const attempts = data.exercises[problem.id]?.attempts ?? [];
+  const code = saved?.draft ?? problem.starterCode;
+  const attempts = saved?.attempts ?? [];
   const currentIndex = problems.findIndex((item) => item.id === problem.id);
   const showCode = useCallback(() => setMobilePane('code'), []);
   const {
@@ -164,7 +165,7 @@ function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: Pr
         <Box flex={1} miw={0} display={pane('problem')} style={{ borderRight: BORDER }}>
           <ProblemPanel
             problem={problem}
-            solved={Boolean(data.exercises[problem.id]?.solved)}
+            solved={Boolean(saved?.solved)}
             attempts={attempts}
             initialTab={initialTab}
           />

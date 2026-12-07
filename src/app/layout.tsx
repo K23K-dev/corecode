@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { ColorSchemeScript, MantineProvider, mantineHtmlProps } from '@mantine/core';
 import AppProvider from '../components/AppProvider';
-import { ProblemListProvider } from '../hooks/useProblemList';
 import { theme } from '../lib/theme';
 import '@mantine/core/styles.css';
 
@@ -21,9 +20,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <MantineProvider theme={theme} forceColorScheme="dark">
-          <AppProvider>
-            <ProblemListProvider>{children}</ProblemListProvider>
-          </AppProvider>
+          <AppProvider>{children}</AppProvider>
         </MantineProvider>
       </body>
     </html>

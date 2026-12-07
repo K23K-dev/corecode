@@ -7,12 +7,7 @@ import {
 } from '../shared/progress';
 import { requestJson } from './api';
 
-type ProgressView = {
-  progress: ProgressData;
-  stars: string[];
-  status: 'saved' | 'saving' | 'offline';
-  warning: string;
-};
+type ProgressView = { progress: ProgressData; stars: string[]; warning: string };
 
 const SAVE_DELAY = 250;
 const RETRY_DELAYS = [1000, 3000, 10000];
@@ -30,12 +25,26 @@ export class ProgressStore {
   private saving: Promise<void> | null = null;
   private failures = 0;
   private disposed = false;
+  // Aborting it removes the page listeners that open() adds.
+  private pageEvents = new AbortController();
 
   private constructor() {}
   static async open(): Promise<ProgressStore> {
     const store = new ProgressStore();
     store.saved = await store.readState();
     store.publish();
+    // Save when the page is hidden or left; reload when it's shown, focused, or back online.
+    const { signal } = store.pageEvents;
+    const save = () => void store.flush();
+    const refresh = () => void store.refresh();
+    window.addEventListener('pagehide', save, { signal });
+    window.addEventListener('focus', refresh, { signal });
+    window.addEventListener('online', refresh, { signal });
+    document.addEventListener(
+      'visibilitychange',
+      () => (document.visibilityState === 'hidden' ? save() : refresh()),
+      { signal },
+    );
     return store;
   }
   getSnapshot = (): ProgressView => this.view;
@@ -47,11 +56,7 @@ export class ProgressStore {
     return Object.values(this.pending).some((changes) => Object.keys(changes).length > 0);
   }
   private publish(warning = '') {
-    this.view = {
-      ...applyProgressChanges(this.saved, this.pending),
-      status: warning ? 'offline' : this.dirty ? 'saving' : 'saved',
-      warning,
-    };
+    this.view = { ...applyProgressChanges(this.saved, this.pending), warning };
     this.listeners.forEach((listener) => listener());
   }
   private readState() {
@@ -61,7 +66,7 @@ export class ProgressStore {
   }
 
   setDraft(id: string, code: string) {
-    const previous = this.view.progress.exercises[id];
+    const previous = this.view.progress[id];
     if (previous?.draft === code) return;
     // Stay newer than the draft on screen, even when this device's clock is behind.
     const at = new Date(
@@ -141,5 +146,6 @@ export class ProgressStore {
     this.disposed = true;
     clearTimeout(this.timer);
     this.listeners.clear();
+    this.pageEvents.abort();
   }
 }

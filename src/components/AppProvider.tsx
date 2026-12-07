@@ -68,30 +68,6 @@ export default function AppProvider({ children }: { children: ReactNode }) {
       store?.dispose();
     };
   }, [attempt]);
-  useEffect(() => {
-    if (!loaded) return;
-    const { store } = loaded;
-    const save = () => {
-      void store.flush();
-    };
-    const refresh = () => {
-      void store.refresh();
-    };
-    const visibility = () => {
-      if (document.visibilityState === 'hidden') save();
-      else refresh();
-    };
-    window.addEventListener('pagehide', save);
-    window.addEventListener('focus', refresh);
-    window.addEventListener('online', refresh);
-    document.addEventListener('visibilitychange', visibility);
-    return () => {
-      window.removeEventListener('pagehide', save);
-      window.removeEventListener('focus', refresh);
-      window.removeEventListener('online', refresh);
-      document.removeEventListener('visibilitychange', visibility);
-    };
-  }, [loaded]);
   if (loaded) return <AppContext.Provider value={loaded}>{children}</AppContext.Provider>;
   return (
     <>

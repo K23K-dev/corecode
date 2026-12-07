@@ -10,7 +10,7 @@
     "judge:images": "docker build -t cp-practice-python:3 judge/graders/python && docker build -t coding-practice-js:4 judge/graders/javascript",
     "judge:build-linux": "cross-env GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -C judge -o ../build/judge-linux-amd64 .",
     "judge:check": "go vet -C judge ./...",
-    "judge:generate": "buf generate proto --template proto/buf.gen.yaml && prettier --write src/server/gen",
+    "judge:generate": "buf generate judge/judge.proto --template judge/buf.gen.yaml && prettier --write src/server/gen",
     "format": "prettier --write \"{src,judge}/**/*.{ts,mts,tsx,js,mjs,css}\" next.config.ts package.json tsconfig.json vercel.json && gofmt -w judge",
     "format:check": "prettier --check \"{src,judge}/**/*.{ts,mts,tsx,js,mjs,css}\" next.config.ts package.json tsconfig.json vercel.json",
     "check": "npm run format:check && npm run build"

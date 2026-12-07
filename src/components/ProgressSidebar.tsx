@@ -17,7 +17,7 @@ export default function ProgressSidebar({
     return {
       difficulty,
       total: items.length,
-      solved: items.filter((item) => progress.exercises[item.id]?.solved).length,
+      solved: items.filter((item) => progress[item.id]?.solved).length,
     };
   });
   const solved = totals.reduce((sum, item) => sum + item.solved, 0);

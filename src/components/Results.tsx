@@ -1,15 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Code, EmptyState, Group, Loader, Stack, Text } from '@mantine/core';
 import { Check, CircleAlert, CircleCheck, Terminal, X } from 'lucide-react';
-import type { JobSnapshot, RunResult } from '../shared/submissions';
-
-export interface Execution {
-  mode: 'example' | 'submit';
-  result?: RunResult;
-  error?: string;
-  code?: string;
-  jobState?: JobSnapshot['state'];
-}
+import type { Execution } from '../lib/useRunner';
 
 // One labeled output box; a colored edge marks a passing or failing value.
 function Value({ label, value, color }: { label: string; value: string; color?: string }) {

@@ -5,6 +5,7 @@ import {
   MAX_PROBLEMS,
   type Attempt,
   type ProgressChanges,
+  type ProgressData,
   type ProgressState,
 } from '../shared/progress';
 import { RequestError } from './middleware';
@@ -45,8 +46,7 @@ export async function readState(client: Pool | PoolClient): Promise<ProgressStat
   } = await client.query<ProfileRow>(
     'SELECT revision::text, drafts, stars FROM profile WHERE id = 1',
   );
-  if (!profile || !Number.isSafeInteger(Number(profile.revision)))
-    throw new Error('Invalid stored profile revision.');
+  if (!profile) throw new Error('The practice profile is missing.');
   const { rows: history } = await client.query<HistoryRow>(`
     SELECT problem_id,
            bool_or(attempt->>'status' = 'accepted') AS solved,
@@ -57,20 +57,16 @@ export async function readState(client: Pool | PoolClient): Promise<ProgressStat
       FROM submissions
     ) ranked
     GROUP BY problem_id`);
-  const exercises: ProgressState['progress']['exercises'] = {};
+  const progress: ProgressData = {};
   for (const [id, { draft, updatedAt }] of Object.entries(profile.drafts))
-    exercises[id] = { draft, updatedAt, solved: false, attempts: [] };
+    progress[id] = { draft, updatedAt, solved: false, attempts: [] };
   // A problem submitted without a saved draft shows its latest submitted code.
   for (const { problem_id: id, solved, attempts } of history) {
     const latest = attempts[attempts.length - 1];
-    const saved = exercises[id] ?? { draft: latest.code, updatedAt: latest.at };
-    exercises[id] = { ...saved, solved, attempts };
+    const saved = progress[id] ?? { draft: latest.code, updatedAt: latest.at };
+    progress[id] = { ...saved, solved, attempts };
   }
-  return {
-    revision: Number(profile.revision),
-    progress: { version: 1, exercises },
-    stars: profile.stars,
-  };
+  return { revision: Number(profile.revision), progress, stars: profile.stars };
 }
 
 // Apply autosaved changes under the profile row lock. Only drafts and stars are stored.
@@ -80,13 +76,10 @@ export async function writeState(pool: Pool, changes: ProgressChanges): Promise<
     await client.query('BEGIN');
     await client.query('SELECT id FROM profile WHERE id = 1 FOR UPDATE');
     const next = applyProgressChanges(await readState(client), changes);
-    if (
-      Object.keys(next.progress.exercises).length > MAX_PROBLEMS ||
-      next.stars.length > MAX_PROBLEMS
-    )
+    if (Object.keys(next.progress).length > MAX_PROBLEMS || next.stars.length > MAX_PROBLEMS)
       throw new RequestError('Progress supports at most 1,000 saved problems and stars.');
     const drafts: Record<string, Draft> = {};
-    for (const [id, { draft, updatedAt }] of Object.entries(next.progress.exercises))
+    for (const [id, { draft, updatedAt }] of Object.entries(next.progress))
       drafts[id] = { draft, updatedAt };
     const {
       rows: [{ revision }],

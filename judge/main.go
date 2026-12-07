@@ -6,7 +6,6 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -123,17 +122,9 @@ func judgeToken() (string, error) {
 func databaseConfig(value string) (*pgxpool.Config, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
-		return nil, errors.New("POSTGRES_URL is required. Add your Neon connection string to .env.")
+		return nil, errors.New("POSTGRES_URL is required. Add your Neon connection string to judge.env.")
 	}
-	u, err := url.Parse(value)
-	if err == nil && u.Port() == "" {
-		// Without an explicit port, pgx would use this machine's PGPORT.
-		u.Host = net.JoinHostPort(u.Hostname(), "5432")
-	}
-	var database *pgxpool.Config
-	if err == nil {
-		database, err = pgxpool.ParseConfig(u.String())
-	}
+	database, err := pgxpool.ParseConfig(value)
 	if err != nil {
 		// Parser errors may include the password, so they are never shown.
 		return nil, errors.New("POSTGRES_URL must be a PostgreSQL connection string.")

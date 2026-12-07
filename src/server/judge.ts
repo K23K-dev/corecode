@@ -1,6 +1,7 @@
 import 'server-only';
 import {
   Code,
+  ConnectError,
   createClient,
   type CallOptions,
   type Client,
@@ -52,7 +53,7 @@ const JOB_STATES = [
 // gRPC status → [HTTP status, API error code, message]; anything else is 503.
 const JUDGE_ERRORS: Partial<Record<Code, [number, string, string]>> = {
   [Code.InvalidArgument]: [400, 'invalid_request', 'The execution request is invalid.'],
-  [Code.NotFound]: [404, 'not_found', 'The problem or submission was not found.'],
+  [Code.NotFound]: [404, 'not_found', 'That submission was not found.'],
   [Code.AlreadyExists]: [
     409,
     'submission_conflict',
@@ -72,16 +73,10 @@ const JUDGE_ERRORS: Partial<Record<Code, [number, string, string]>> = {
   [Code.DeadlineExceeded]: [504, 'judge_timeout', 'The judge did not respond in time.'],
 };
 
+// ConnectError.from keeps a gRPC error's code and turns an abort into Canceled.
 function judgeError(error?: unknown) {
   if (error instanceof RequestError) return error;
-  const cause = error !== null && typeof error === 'object' ? error : {};
-  const code =
-    'name' in cause && cause.name === 'AbortError'
-      ? Code.Canceled
-      : 'code' in cause && typeof cause.code === 'number'
-        ? cause.code
-        : Code.Unknown;
-  const [status, errorCode, message] = JUDGE_ERRORS[code as Code] ?? [
+  const [status, errorCode, message] = JUDGE_ERRORS[ConnectError.from(error).code] ?? [
     503,
     'judge_unavailable',
     'The judge is unavailable. Try again shortly or check its server configuration.',
@@ -89,19 +84,19 @@ function judgeError(error?: unknown) {
   return new RequestError(message, status, errorCode);
 }
 
-// Protobuf messages become the plain JSON shapes in src/shared/submissions.ts.
+// Protobuf messages become the plain JSON shapes in src/shared/submissions.ts, keeping only
+// the fields the browser reads.
 function result(value: pb.RunResult): RunResult {
   return {
-    cases: value.cases.map((entry) => ({
-      name: entry.name,
-      input: entry.input,
-      expected: entry.expected,
-      actual: entry.actual,
-      passed: entry.passed,
-      error: entry.error,
+    cases: value.cases.map(({ name, input, expected, actual, passed, error }) => ({
+      name,
+      input,
+      expected,
+      actual,
+      passed,
+      error,
     })),
     stdout: value.stdout,
-    durationMs: value.durationMs,
     error: value.error,
   };
 }
@@ -111,11 +106,9 @@ function snapshot(value: pb.JobSnapshot): JobSnapshot {
   if (!state) throw judgeError();
   return {
     jobId: value.jobId,
-    problemId: value.problemId,
     state,
-    result: value.result ? result(value.result) : undefined,
+    result: value.result && result(value.result),
     error: value.error,
-    revision: String(value.revision),
   };
 }
 

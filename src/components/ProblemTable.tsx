@@ -36,7 +36,7 @@ const ProblemTable = memo(function ProblemTable({
       <Table.Tbody>
         {items.map((problem) => {
           // Solved comes only from an accepted submission.
-          const solved = Boolean(progress.exercises[problem.id]?.solved);
+          const solved = Boolean(progress[problem.id]?.solved);
           const isStarred = stars.has(problem.id);
           return (
             <Table.Tr

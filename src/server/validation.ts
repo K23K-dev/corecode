@@ -52,6 +52,3 @@ export const ProgressChangesSchema = z.object({
   drafts: problemMap(z.strictObject({ at: z.iso.datetime(), value: CodeText })),
   stars: problemMap(z.boolean()),
 });
-
-// POST /api/jobs/:id/cancel sends an empty object.
-export const EmptyBody = z.strictObject({});

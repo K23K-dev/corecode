@@ -1,7 +1,7 @@
 import { attachDatabasePool } from '@vercel/functions';
 import { Pool } from 'pg';
 import { createJudge } from './judge';
-import { protectRequest } from './middleware';
+import { protectRequest, RequestError } from './middleware';
 
 type Environment = Record<string, string | undefined>;
 
@@ -54,8 +54,8 @@ function readJudge(environment: Environment) {
   return createJudge(address, token);
 }
 
-// Reads private configuration once per warm function; connections open on first use.
-export function loadConfig(environment: Environment) {
+// Reads the private configuration; connections open on first use.
+function loadConfig(environment: Environment) {
   const hosted = environment.VERCEL === '1';
   const appOrigin = readAppOrigin(environment, hosted);
   const poolURL = readDatabaseURL(environment.POSTGRES_URL?.trim() ?? '');
@@ -68,5 +68,22 @@ export function loadConfig(environment: Environment) {
   };
 }
 
-// What the router hands every controller: the configured services and the parsed JSON body.
-export type ApiEnv = { Variables: { services: ReturnType<typeof loadConfig>; body: unknown } };
+let loaded: ReturnType<typeof loadConfig> | undefined;
+
+// The request check, database, and judge, set up once per warm function. Setup errors never
+// include secrets.
+export function services() {
+  try {
+    return (loaded ??= loadConfig(process.env));
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'Unknown configuration error.';
+    console.error(`API setup failed: ${reason}`);
+    throw new RequestError(
+      process.env.VERCEL === '1'
+        ? 'Production setup is incomplete. Check the Vercel environment variables.'
+        : `Local setup is incomplete: ${reason}`,
+      503,
+      'deployment_not_configured',
+    );
+  }
+}

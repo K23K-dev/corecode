@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useCallback, useEffect, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Accordion,
@@ -21,15 +21,23 @@ import { ProgressWarning, useAppData } from '../components/AppProvider';
 import ProblemTable from '../components/ProblemTable';
 import ProgressSidebar from '../components/ProgressSidebar';
 import TopBar from '../components/TopBar';
-import { useProblemList } from '../hooks/useProblemList';
 
 const MemoizedProgressSidebar = memo(ProgressSidebar);
+
+// Kept outside the page while the app is open, so the search and open decks survive visits to
+// problems.
+let remembered = { query: '', expanded: new Set<string>() };
 
 // "/": every problem by deck, with search and the progress sidebar.
 export default function ProblemListPage() {
   const { catalog, store } = useAppData();
   const { progress, stars } = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const router = useRouter();
+  const [query, setQuery] = useState(remembered.query);
+  const [expanded, setExpanded] = useState(remembered.expanded);
+  useEffect(() => {
+    remembered = { query, expanded };
+  }, [query, expanded]);
   useEffect(() => {
     document.title = 'Code Practice';
     void store.refresh();
@@ -43,10 +51,38 @@ export default function ProblemListPage() {
     [router],
   );
   const onStar = useCallback((id: string, value: boolean) => store.setStar(id, value), [store]);
-  const { query, setQuery, clearSearch, expanded, setExpanded, groups } = useProblemList(
-    catalog,
-    progress,
+
+  // Each deck with its matching problems and solved count.
+  const search = query.trim().toLowerCase();
+  const groups = useMemo(
+    () =>
+      catalog.decks
+        .map((deck) => {
+          const all = catalog.problems.filter((problem) => problem.deckId === deck.id);
+          return {
+            ...deck,
+            items: all.filter((problem) =>
+              `${problem.title} ${problem.deck} ${problem.topic ?? ''} ${problem.prompt}`
+                .toLowerCase()
+                .includes(search),
+            ),
+            total: all.length,
+            solved: all.filter((problem) => progress[problem.id]?.solved).length,
+          };
+        })
+        // Decks without problems stay hidden; while searching, so do decks without matches.
+        .filter((group) => group.total > 0 && (group.items.length > 0 || !search)),
+    [catalog, progress, search],
   );
+  function changeQuery(value: string) {
+    setQuery(value);
+    // Searching opens every deck so the matches are visible.
+    if (value.trim()) setExpanded(new Set(catalog.decks.map((deck) => deck.id)));
+  }
+  function clearSearch() {
+    setQuery('');
+    setExpanded(new Set());
+  }
 
   return (
     <>
@@ -78,7 +114,7 @@ export default function ProblemListPage() {
               placeholder="Search problems"
               leftSection={<Search size={15} />}
               value={query}
-              onChange={(event) => setQuery(event.currentTarget.value)}
+              onChange={(event) => changeQuery(event.currentTarget.value)}
             />
             {groups.length === 0 ? (
               <EmptyState icon={<Search size={25} />}>

@@ -10,13 +10,13 @@ Problems, grading cases, and progress live in Neon.
   grades every case. Drafts and stars autosave (`src/lib/progress-store.ts`), and only an
   accepted submission marks a problem solved. The graders live in `judge/graders/`: Python,
   SQL on SQLite, frontend code in headless Chromium, and backends against an in-memory Postgres.
-- **Execution service.** The website calls the Go judge over gRPC (`proto/judge.proto`,
+- **Execution service.** The website calls the Go judge over gRPC (`judge/judge.proto`,
   `judge/rpc.go`). Every grading runs in a fresh Docker container with no network, a read-only
   filesystem, no capabilities, 1 GiB of memory, 2 CPUs, and 256 processes. It gets 20 seconds
   and is force-killed at 25 (`judge/executor.go`). Stop cancels a queued or running
   submission, and a Run stops when its request is canceled (`judge/queue.go`).
 - **Durable queue.** Submit stores the job in Postgres before answering, keyed by a UUID the
-  browser reuses on every retry (`src/hooks/useRunner.ts`). `INSERT … ON CONFLICT DO NOTHING`
+  browser reuses on every retry (`src/lib/useRunner.ts`). `INSERT … ON CONFLICT DO NOTHING`
   makes those retries idempotent (`judge/store.go`). Two execution slots claim jobs with
   `FOR UPDATE SKIP LOCKED` under a 60-second lease and an owner token. If a judge dies, its
   job is claimed again once the lease expires, and the old owner's result is rejected. A job
@@ -24,12 +24,12 @@ Problems, grading cases, and progress live in Neon.
 
 ## Project layout
 
-- `src/app/`: Next.js pages: `page.tsx` is the problem list (`/`) and `problems/[id]/page.tsx`
-  is a problem. `api/[...path]/route.ts` hands every `/api` request to `server/router.ts`.
+- `src/app/`: Next.js pages: `page.tsx` is the problem list (`/`) with its search, and
+  `problems/[id]/page.tsx` is a problem. `api/[...path]/route.ts` hands every `/api` request to
+  `server/router.ts`.
 - `src/components/`: React components, built from Mantine components.
-- `src/hooks/`: `useProblemList` (search and open decks) and `useRunner` (Run, Submit, Stop).
-- `src/lib/`: browser helpers: `api.ts` (fetch), `progress-store.ts` (saved progress and
-  autosave), and `theme.ts` (the Mantine theme).
+- `src/lib/`: browser code: `api.ts` (fetch), `progress-store.ts` (saved progress and
+  autosave), `useRunner.ts` (Run, Submit, and Stop), and `theme.ts` (the Mantine theme).
 - `src/shared/`: the types both sides use: `catalog.ts`, `progress.ts`, and `submissions.ts`.
 - `src/server/`: the backend.
   - `router.ts`: every endpoint and its handler in one file (a Hono router), plus what runs
@@ -39,10 +39,10 @@ Problems, grading cases, and progress live in Neon.
   - `validation.ts`: Zod schemas for every request body and URL parameter.
   - `config.ts`: environment, database pool, and judge setup.
   - `judge.ts`: the Go judge's gRPC client, with its generated code in `gen/`.
-- `judge/`: the Go gRPC judge (durable queue, Docker executor, grading). `graders/` holds
-  the Python and JavaScript grader images, and `deploy/` the VM's systemd unit and Caddyfile.
-- `proto/`: the judge's gRPC contract. `npm run judge:generate` rebuilds the Go and
-  TypeScript code from it, as set in `buf.gen.yaml`.
+- `judge/`: the Go gRPC judge (durable queue, Docker executor, grading). `judge.proto` is its
+  gRPC contract: `npm run judge:generate` rebuilds the Go and TypeScript code from it, as set
+  in `buf.gen.yaml`. `graders/` holds the Python and JavaScript grader images, and `deploy/`
+  the VM's systemd unit and Caddyfile.
 
 Names: a *problem* is one coding question; the *catalog* is every deck and problem;
 *progress* is saved drafts, stars, and solved problems (only an accepted submission marks one

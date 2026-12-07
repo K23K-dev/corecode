@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { ApiError, requestJson } from '../lib/api';
-import type { ProgressStore } from '../lib/progress-store';
+import { ApiError, requestJson } from './api';
+import type { ProgressStore } from './progress-store';
 import type { Problem } from '../shared/catalog';
 import type { JobSnapshot, RunResult } from '../shared/submissions';
-import type { Execution } from '../components/Results';
+
+// The latest Run or Submit, as the Results panel shows it. `code` is what was sent.
+export type Execution = {
+  mode: 'example' | 'submit';
+  result?: RunResult;
+  error?: string;
+  code?: string;
+  jobState?: JobSnapshot['state'];
+};
 
 type Action = { controller: AbortController; jobId?: string };
 
@@ -172,10 +180,6 @@ export function useRunner(
     }
   }
 
-  function clearResult() {
-    setExecution(null);
-  }
-
   return {
     execution,
     running,
@@ -186,6 +190,6 @@ export function useRunner(
     setConsoleOpen,
     execute,
     cancel,
-    clearResult,
+    clearResult: () => setExecution(null),
   };
 }
