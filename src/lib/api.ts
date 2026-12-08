@@ -29,7 +29,7 @@ export async function requestJson<T>(
     cache: 'no-store',
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     ...(body !== undefined && {
-      headers: { 'Content-Type': 'application/json', 'X-Code-Practice-Client': '1' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }),
   });

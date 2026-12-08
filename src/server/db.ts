@@ -1,4 +1,5 @@
-import type { Pool, PoolClient } from 'pg';
+import { attachDatabasePool } from '@vercel/functions';
+import { Pool, type PoolClient } from 'pg';
 import {
   applyProgressChanges,
   type Attempt,
@@ -8,31 +9,43 @@ import {
   type ProgressState,
 } from '../shared';
 
-export async function readCatalog(pool: Pool): Promise<Catalog> {
-  const [decks, problems] = await Promise.all([
-    pool.query<{ content: Catalog['decks'][number] }>(`
-      SELECT content
-      FROM decks
-      WHERE active
-      ORDER BY position`),
-    pool.query<{ content: Catalog['problems'][number] }>(`
-      SELECT v.content
-      FROM problems p
-      JOIN problem_versions v ON v.problem_id = p.id AND v.version = p.current_version
-      WHERE p.active
-      ORDER BY p.position`),
-  ]);
-  return {
-    decks: decks.rows.map((row) => row.content),
-    problems: problems.rows.map((row) => row.content),
-  };
+let pool: Pool | undefined;
+
+function database() {
+  if (pool) return pool;
+  const connectionString = process.env.POSTGRES_URL?.trim();
+  if (!connectionString)
+    throw new Error('POSTGRES_URL is required. Add your Neon connection string to .env.');
+  pool = new Pool({
+    connectionString,
+    max: 4,
+    connectionTimeoutMillis: 5000,
+    idleTimeoutMillis: 10000,
+    statement_timeout: 15000,
+    application_name: 'code-practice',
+  });
+  pool.on('error', (error) => console.error(`Idle database connection failed: ${error.message}`));
+  if (process.env.VERCEL === '1') attachDatabasePool(pool);
+  return pool;
+}
+
+export async function readCatalog() {
+  const {
+    rows: [catalog],
+  } = await database().query<Catalog>(`
+    SELECT (SELECT COALESCE(jsonb_agg(content ORDER BY position), '[]') FROM decks WHERE active) AS decks,
+           (SELECT COALESCE(jsonb_agg(v.content ORDER BY p.position), '[]')
+            FROM problems p
+            JOIN problem_versions v ON v.problem_id = p.id AND v.version = p.current_version
+            WHERE p.active) AS problems`);
+  return catalog;
 }
 
 type Draft = { draft: string; updatedAt: string };
 type ProfileRow = { revision: string; drafts: Record<string, Draft>; stars: string[] };
 type HistoryRow = { problem_id: string; solved: boolean; attempts: Attempt[] };
 
-export async function readState(client: Pool | PoolClient): Promise<ProgressState> {
+export async function readState(client: Pool | PoolClient = database()): Promise<ProgressState> {
   const {
     rows: [profile],
   } = await client.query<ProfileRow>(
@@ -60,8 +73,8 @@ export async function readState(client: Pool | PoolClient): Promise<ProgressStat
   return { revision: Number(profile.revision), progress, stars: profile.stars };
 }
 
-export async function writeState(pool: Pool, changes: ProgressChanges): Promise<ProgressState> {
-  const client = await pool.connect();
+export async function writeState(changes: ProgressChanges): Promise<ProgressState> {
+  const client = await database().connect();
   try {
     await client.query('BEGIN');
     await client.query('SELECT id FROM profile WHERE id = 1 FOR UPDATE');

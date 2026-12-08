@@ -42,13 +42,11 @@ enum JobState {
 
 message JobSnapshot {
   string job_id = 1;
-  string problem_id = 2;
   JobState state = 4;
   RunResult result = 8;
   optional string error = 9;
-  uint64 revision = 10;
-  reserved 3, 5, 6, 7;
-  reserved "problem_version", "created_at", "started_at", "finished_at";
+  reserved 2, 3, 5, 6, 7, 10;
+  reserved "problem_id", "problem_version", "created_at", "started_at", "finished_at", "revision";
 }
 
 message RunResult {

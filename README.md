@@ -12,8 +12,8 @@ Problems, grading cases, and progress live in Neon.
   SQL on SQLite, frontend code in headless Chromium, and backends against an in-memory Postgres.
 - **Execution service.** The website calls the Go judge over gRPC (`judge/judge.proto`,
   `judge/rpc.go`). Every grading runs in a fresh Docker container with no network, a read-only
-  filesystem, no capabilities, 1 GiB of memory, 2 CPUs, and 256 processes. It gets 20 seconds
-  and is force-killed at 25 (`judge/executor.go`). Stop cancels a queued or running
+  filesystem, no capabilities, 1 GiB of memory, 2 CPUs, and 256 processes. After 20 seconds
+  the judge kills and removes it (`judge/executor.go`). Stop cancels a queued or running
   submission, and a Run stops when its request is canceled (`judge/queue.go`).
 - **Durable queue.** Submit stores the job in Postgres before answering, keyed by a UUID the
   browser reuses on every retry (`src/lib/useRunner.ts`). `INSERT … ON CONFLICT DO NOTHING`
@@ -32,11 +32,9 @@ Problems, grading cases, and progress live in Neon.
   autosave), `useRunner.ts` (Run, Submit, and Stop), and `theme.ts` (the Mantine theme).
 - `src/shared.ts`: the types both sides use, and the merge that autosave applies.
 - `src/server/`: the backend.
-  - `router.ts`: every endpoint (a Hono router), the Zod schemas for request bodies, and what
-    runs before each endpoint.
-  - `db.ts`: all the SQL.
-  - `middleware.ts`: request checks, JSON parsing, and error responses.
-  - `config.ts`: environment, database pool, and judge setup.
+  - `router.ts`: every endpoint (a Hono router), with its request checks, Zod schemas, and
+    error responses.
+  - `db.ts`: the database pool and all the SQL.
   - `judge.ts`: the Go judge's gRPC client, with its generated code in `gen/`.
 - `judge/`: the Go gRPC judge (durable queue, Docker executor, grading). `judge.proto` is its
   gRPC contract: `npm run judge:generate` rebuilds the Go and TypeScript code from it, as set

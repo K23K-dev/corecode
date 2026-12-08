@@ -13,7 +13,7 @@ EnvironmentFile=/etc/code-practice/judge.env
 ExecStart=/usr/local/bin/code-practice-judge
 Restart=always
 RestartSec=2
-# After SIGTERM the judge drains for up to 30 seconds.
+# After SIGTERM the judge finishes or cancels its running work; systemd kills it at 40 seconds.
 TimeoutStopSec=40
 
 [Install]

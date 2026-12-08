@@ -1,9 +1,9 @@
 import { Hono } from 'hono';
-import { z } from 'zod';
+import { HTTPException } from 'hono/http-exception';
+import { z, ZodError } from 'zod';
 import { MAX_CODE_CHARACTERS } from '../shared';
-import { services } from './config';
 import { readCatalog, readState, writeState } from './db';
-import { errorResponse, jsonBody, RequestError } from './middleware';
+import { judge } from './judge';
 
 const code = z.string().max(MAX_CODE_CHARACTERS);
 const execution = { problemId: z.string(), problemVersion: z.string(), code };
@@ -19,41 +19,39 @@ const ProgressChangesSchema = z.object({
 export const router = new Hono().basePath('/api');
 
 router.use(async (c, next) => {
+  const host = c.req.header('host')?.replace(/:\d+$/, '') ?? '';
+  if (process.env.VERCEL !== '1' && !['127.0.0.1', 'localhost', '[::1]'].includes(host))
+    throw new HTTPException(403, {
+      message: 'This endpoint is available only through the local application.',
+    });
+  const site = c.req.header('sec-fetch-site') ?? 'same-origin';
+  if (c.req.method !== 'GET' && site !== 'same-origin')
+    throw new HTTPException(403, { message: 'Changes must come from the app itself.' });
   c.header('Cache-Control', 'no-store');
-  c.header('X-Content-Type-Options', 'nosniff');
-  services().protect(c.req.raw);
   await next();
 });
 
-router.get('/catalog', async (c) => c.json(await readCatalog(services().database())));
-
-router.get('/state', async (c) => c.json(await readState(services().database())));
-router.put('/state', async (c) => {
-  const changes = ProgressChangesSchema.parse(await jsonBody(c));
-  return c.json(await writeState(services().database(), changes));
-});
+router.get('/catalog', async (c) => c.json(await readCatalog()));
+router.get('/state', async (c) => c.json(await readState()));
+router.put('/state', async (c) =>
+  c.json(await writeState(ProgressChangesSchema.parse(await c.req.json()))),
+);
 
 router.post('/run', async (c) => {
-  const input = ExecutionRequest.parse(await jsonBody(c));
-  const { judge } = services();
+  const input = ExecutionRequest.parse(await c.req.json());
   return input.mode === 'submit'
     ? c.json(await judge.submit(input), 202)
     : c.json(await judge.run(input, c.req.raw.signal));
 });
-
 router.get('/jobs/:id', async (c) =>
-  c.json(await services().judge.getJob(c.req.param('id'), c.req.raw.signal)),
+  c.json(await judge.getJob(c.req.param('id'), c.req.raw.signal)),
 );
-router.post('/jobs/:id/cancel', async (c) =>
-  c.json(await services().judge.cancelJob(c.req.param('id'))),
-);
+router.post('/jobs/:id/cancel', async (c) => c.json(await judge.cancelJob(c.req.param('id'))));
 
-router.notFound((c) => errorResponse(c, new RequestError('Endpoint not found.', 404, 'not_found')));
-router.onError((error, c) =>
-  errorResponse(
-    c,
-    c.req.raw.signal.aborted
-      ? new RequestError('The request was canceled.', 499, 'canceled')
-      : error,
-  ),
-);
+router.onError((error, c) => {
+  if (error instanceof HTTPException) return c.json({ error: error.message }, error.status);
+  if (error instanceof ZodError || error instanceof SyntaxError)
+    return c.json({ error: 'The request is invalid.' }, 400);
+  console.error(error);
+  return c.json({ error: 'The server is temporarily unavailable. Try again shortly.' }, 503);
+});

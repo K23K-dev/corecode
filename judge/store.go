@@ -16,20 +16,11 @@ import (
 type jobStore struct{ pool *pgxpool.Pool }
 
 var (
-	errProblemChanged   = errors.New("This problem changed. Refresh before submitting.")
-	errInvalidSpec      = errors.New("The grading spec is missing or invalid.")
+	errProblemChanged   = errors.New("This problem changed. Refresh the page.")
 	errSubmissionReused = errors.New("That submission ID was already used for different input.")
 	errJobNotFound      = errors.New("Job not found.")
-	errDatabase         = errors.New("The database is temporarily unavailable.")
 	errJobOwnership     = errors.New("job lease is no longer owned")
 )
-
-func databaseError(ctx context.Context) error {
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	return errDatabase
-}
 
 type submission struct{ id, problemID, version, code string }
 
@@ -40,10 +31,9 @@ func (s submission) fingerprint() string {
 }
 
 type storedJob struct {
-	id, problemID, state, fingerprint string
-	result                            *judgev1.RunResult
-	failure                           *string
-	revision                          uint64
+	id, state, fingerprint string
+	result                 *judgev1.RunResult
+	failure                *string
 }
 
 type claimedJob struct {
@@ -52,13 +42,12 @@ type claimedJob struct {
 	cancelRequested, exhausted          bool
 }
 
-const jobColumns = `id::text, problem_id, state, result, error, revision, request_fingerprint`
+const jobColumns = `id::text, state, result, error, request_fingerprint`
 
 func scanJob(row pgx.Row) (*storedJob, error) {
 	job := &storedJob{}
 	var result []byte
-	err := row.Scan(&job.id, &job.problemID, &job.state, &result, &job.failure, &job.revision, &job.fingerprint)
-	if err != nil {
+	if err := row.Scan(&job.id, &job.state, &result, &job.failure, &job.fingerprint); err != nil {
 		return nil, err
 	}
 	if len(result) != 0 {
@@ -74,24 +63,18 @@ func (s *jobStore) gradingSpec(ctx context.Context, problemID, version string) (
 	var spec []byte
 	err := s.pool.QueryRow(ctx, `SELECT content FROM grading_specs WHERE problem_id = $1 AND problem_version = $2`,
 		problemID, version).Scan(&spec)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return nil, errInvalidSpec
-	case err != nil:
-		return nil, databaseError(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, errProblemChanged
 	}
-	return spec, nil
+	return spec, err
 }
 
 func (s *jobStore) find(ctx context.Context, id string) (*storedJob, error) {
 	job, err := scanJob(s.pool.QueryRow(ctx, `SELECT `+jobColumns+` FROM jobs WHERE id = $1`, id))
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errJobNotFound
-	case err != nil:
-		return nil, databaseError(ctx)
 	}
-	return job, nil
+	return job, err
 }
 
 func (s *jobStore) accept(ctx context.Context, request submission) (*storedJob, error) {
@@ -104,11 +87,8 @@ func (s *jobStore) accept(ctx context.Context, request submission) (*storedJob, 
 		WHERE p.id = $2 AND p.active AND p.current_version = $3
 		ON CONFLICT (id) DO NOTHING
 		RETURNING `+jobColumns, request.id, request.problemID, request.version, request.code, fingerprint))
-	switch {
-	case err == nil:
-		return job, nil
-	case !errors.Is(err, pgx.ErrNoRows):
-		return nil, databaseError(ctx)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return job, err
 	}
 	existing, err := s.find(ctx, request.id)
 	switch {
@@ -140,19 +120,18 @@ func (s *jobStore) claim(ctx context.Context) (*claimedJob, error) {
 		    lease_until    = clock_timestamp() + interval '60 seconds',
 		    container_name = 'cp-job-' || owner.token,
 		    attempts       = LEAST(j.attempts + 1, 2),
-		    started_at     = COALESCE(j.started_at, clock_timestamp()),
-		    revision       = j.revision + 1
+		    started_at     = COALESCE(j.started_at, clock_timestamp())
 		FROM next, owner
 		WHERE j.id = next.id
 		RETURNING j.id::text, j.problem_id, j.problem_version, j.code, j.owner_token::text,
 		          j.container_name, j.cancel_requested, next.exhausted`).
 		Scan(&job.id, &job.problemID, &job.problemVersion, &job.code, &job.ownerToken,
 			&job.containerName, &job.cancelRequested, &job.exhausted)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
-	case err != nil:
-		return nil, databaseError(ctx)
+	}
+	if err != nil {
+		return nil, err
 	}
 	return job, nil
 }
@@ -179,15 +158,11 @@ func (s *jobStore) cancel(ctx context.Context, id string) (*storedJob, error) {
 		UPDATE jobs
 		SET state            = CASE state WHEN 'queued' THEN 'canceled' WHEN 'running' THEN 'canceling' ELSE state END,
 		    cancel_requested = cancel_requested OR state IN ('queued', 'running', 'canceling'),
-		    finished_at      = CASE WHEN state = 'queued' THEN clock_timestamp() ELSE finished_at END,
-		    revision         = revision + CASE WHEN state IN ('queued', 'running') THEN 1 ELSE 0 END
+		    finished_at      = CASE WHEN state = 'queued' THEN clock_timestamp() ELSE finished_at END
 		WHERE id = $1
 		RETURNING `+jobColumns, id))
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errJobNotFound
-	case err != nil:
-		return nil, databaseError(ctx)
 	}
-	return job, nil
+	return job, err
 }

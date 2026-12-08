@@ -162,7 +162,7 @@ export function useRunner(
       return;
     }
     try {
-      await requestJson(`/api/jobs/${action.jobId}/cancel`, { body: {}, timeoutMs: 30_000 });
+      await requestJson(`/api/jobs/${action.jobId}/cancel`, { method: 'POST', timeoutMs: 30_000 });
     } catch (error) {
       setStopping(false);
       setNotice(error instanceof Error ? error.message : 'Stop could not be confirmed.');

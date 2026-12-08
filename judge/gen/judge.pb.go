@@ -257,11 +257,9 @@ func (x *JobRequest) GetJobId() string {
 type JobSnapshot struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	JobId         string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
-	ProblemId     string                 `protobuf:"bytes,2,opt,name=problem_id,json=problemId,proto3" json:"problem_id,omitempty"`
 	State         JobState               `protobuf:"varint,4,opt,name=state,proto3,enum=corecode.judge.v1.JobState" json:"state,omitempty"`
 	Result        *RunResult             `protobuf:"bytes,8,opt,name=result,proto3" json:"result,omitempty"`
 	Error         *string                `protobuf:"bytes,9,opt,name=error,proto3,oneof" json:"error,omitempty"`
-	Revision      uint64                 `protobuf:"varint,10,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -303,13 +301,6 @@ func (x *JobSnapshot) GetJobId() string {
 	return ""
 }
 
-func (x *JobSnapshot) GetProblemId() string {
-	if x != nil {
-		return x.ProblemId
-	}
-	return ""
-}
-
 func (x *JobSnapshot) GetState() JobState {
 	if x != nil {
 		return x.State
@@ -329,13 +320,6 @@ func (x *JobSnapshot) GetError() string {
 		return *x.Error
 	}
 	return ""
-}
-
-func (x *JobSnapshot) GetRevision() uint64 {
-	if x != nil {
-		return x.Revision
-	}
-	return 0
 }
 
 type RunResult struct {
@@ -509,19 +493,17 @@ const file_judge_proto_rawDesc = "" +
 	"\x04code\x18\x04 \x01(\tR\x04codeJ\x04\b\x05\x10\x06R\x15completion_intent_ids\"#\n" +
 	"\n" +
 	"JobRequest\x12\x15\n" +
-	"\x06job_id\x18\x01 \x01(\tR\x05jobId\"\xbb\x02\n" +
+	"\x06job_id\x18\x01 \x01(\tR\x05jobId\"\xa2\x02\n" +
 	"\vJobSnapshot\x12\x15\n" +
-	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x1d\n" +
-	"\n" +
-	"problem_id\x18\x02 \x01(\tR\tproblemId\x121\n" +
+	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x121\n" +
 	"\x05state\x18\x04 \x01(\x0e2\x1b.corecode.judge.v1.JobStateR\x05state\x124\n" +
 	"\x06result\x18\b \x01(\v2\x1c.corecode.judge.v1.RunResultR\x06result\x12\x19\n" +
-	"\x05error\x18\t \x01(\tH\x00R\x05error\x88\x01\x01\x12\x1a\n" +
-	"\brevision\x18\n" +
-	" \x01(\x04R\brevisionB\b\n" +
-	"\x06_errorJ\x04\b\x03\x10\x04J\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\a\x10\bR\x0fproblem_versionR\n" +
+	"\x05error\x18\t \x01(\tH\x00R\x05error\x88\x01\x01B\b\n" +
+	"\x06_errorJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\n" +
+	"\x10\vR\n" +
+	"problem_idR\x0fproblem_versionR\n" +
 	"created_atR\n" +
-	"started_atR\vfinished_at\"\x9e\x01\n" +
+	"started_atR\vfinished_atR\brevision\"\x9e\x01\n" +
 	"\tRunResult\x123\n" +
 	"\x05cases\x18\x01 \x03(\v2\x1d.corecode.judge.v1.CaseResultR\x05cases\x12\x16\n" +
 	"\x06stdout\x18\x02 \x01(\tR\x06stdout\x12\x1f\n" +

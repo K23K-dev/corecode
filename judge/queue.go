@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"sync"
 	"time"
 
 	judgev1 "github.com/K23K-dev/corecode/judge/gen"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 const (
@@ -16,9 +18,9 @@ const (
 )
 
 var (
-	errSlotsBusy          = errors.New("Both execution slots are busy. Try again shortly.")
-	errRuntimeUnavailable = errors.New("The execution runtime is unavailable.")
-	errShuttingDown       = errors.New("The judge is shutting down.")
+	errSlotsBusy      = errors.New("Both execution slots are busy. Try again shortly.")
+	errNotReady       = errors.New("The judge is not ready yet.")
+	errInvalidGrading = errors.New("This problem's grading is broken.")
 )
 
 type jobQueue struct {
@@ -27,7 +29,6 @@ type jobQueue struct {
 	ctx        context.Context
 	cancelWork context.CancelFunc
 	wake       chan struct{}
-	stopped    chan struct{}
 	running    sync.WaitGroup
 
 	mu       sync.Mutex
@@ -41,32 +42,24 @@ func newJobQueue(store *jobStore, executor *executor) *jobQueue {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &jobQueue{
 		store: store, executor: executor, ctx: ctx, cancelWork: cancel,
-		wake: make(chan struct{}, 1), stopped: make(chan struct{}), active: make(map[string]context.CancelFunc),
+		wake: make(chan struct{}, 1), active: make(map[string]context.CancelFunc),
 	}
 }
 
 func (q *jobQueue) start() {
-	defer close(q.stopped)
 	if !q.executor.prepare(q.ctx) {
 		return
 	}
 	q.mu.Lock()
 	q.ready = true
 	q.mu.Unlock()
-	q.claimJobs()
-}
-
-func (q *jobQueue) claimJobs() {
 	time.AfterFunc(leaseDuration+time.Second, q.notify)
-	ticker := time.NewTicker(time.Hour)
-	defer ticker.Stop()
 	for {
 		for q.claimOne() {
 		}
 		select {
 		case <-q.ctx.Done():
 			return
-		case <-ticker.C:
 		case <-q.wake:
 		}
 	}
@@ -111,12 +104,12 @@ func (q *jobQueue) work(ctx context.Context, job *claimedJob) {
 		failure = "Execution was interrupted twice. Submit again to retry."
 	default:
 		var err error
-		if result, err = q.gradeJob(ctx, job); err != nil {
-			retry = !errors.Is(err, errInvalidSpec) && !errors.Is(err, errInvalidResult)
-			failure = "The execution runtime was interrupted."
-			if !retry {
-				failure = "The grading specification or result was invalid."
-			}
+		result, err = q.grade(ctx, job.problemID, job.problemVersion, job.code, "submit", job.containerName)
+		switch {
+		case errors.Is(err, errInvalidGrading):
+			failure = err.Error()
+		case err != nil:
+			failure, retry = "The execution runtime was interrupted.", true
 		}
 	}
 	// Save even after a cancel: the SQL rejects a stale owner, and a saved Stop beats the result.
@@ -128,42 +121,53 @@ func (q *jobQueue) work(ctx context.Context, job *claimedJob) {
 	}
 }
 
-func (q *jobQueue) gradeJob(ctx context.Context, job *claimedJob) (*judgev1.RunResult, error) {
-	spec, err := q.store.gradingSpec(ctx, job.problemID, job.problemVersion)
-	if err != nil {
-		return nil, err
-	}
-	input, err := newExecution(job.problemID, job.problemVersion, job.code, "submit", spec)
-	if err != nil {
-		return nil, err
-	}
-	input.container = job.containerName
-	return grade(ctx, q.executor, input)
-}
-
-func (q *jobQueue) run(ctx context.Context, problemID, version, code string) (*judgev1.RunResult, error) {
+func (q *jobQueue) grade(ctx context.Context, problemID, version, code, mode, container string) (*judgev1.RunResult, error) {
 	spec, err := q.store.gradingSpec(ctx, problemID, version)
 	if err != nil {
 		return nil, err
 	}
-	input, err := newExecution(problemID, version, code, "example", spec)
+	var parsed struct {
+		Runtime string            `json:"runtime"`
+		Cases   []json.RawMessage `json:"cases"`
+	}
+	if json.Unmarshal(spec, &parsed) != nil || graderImages[parsed.Runtime] == "" {
+		return nil, errInvalidGrading
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"problemId": problemID, "spec": json.RawMessage(spec), "code": code, "mode": mode,
+	})
+	started := time.Now()
+	output, err := q.executor.run(ctx, graderImages[parsed.Runtime], container, payload)
+	var limit limitError
+	if errors.As(err, &limit) {
+		message := limit.Error()
+		return &judgev1.RunResult{Error: &message, DurationMs: float64(time.Since(started).Milliseconds())}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
+	cases := len(parsed.Cases)
+	if mode == "example" {
+		cases = 1
+	}
+	result := &judgev1.RunResult{}
+	if (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(output, result) != nil ||
+		(result.GetError() == "" && len(result.Cases) != cases) {
+		return nil, errInvalidGrading
+	}
+	return result, nil
+}
+
+func (q *jobQueue) run(ctx context.Context, problemID, version, code string) (*judgev1.RunResult, error) {
 	if err := q.acquire(); err != nil {
 		return nil, err
 	}
 	defer q.notify()
 	defer q.release()
-	runCtx, cancel := context.WithCancel(ctx)
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	stop := context.AfterFunc(q.ctx, cancel)
-	defer stop()
-	result, err := grade(runCtx, q.executor, input)
-	if err != nil && ctx.Err() == nil && q.ctx.Err() != nil {
-		return nil, errShuttingDown
-	}
-	return result, err
+	defer context.AfterFunc(q.ctx, cancel)()
+	return q.grade(ctx, problemID, version, code, "example", "")
 }
 
 func (q *jobQueue) submit(ctx context.Context, request submission) (*storedJob, error) {
@@ -192,7 +196,7 @@ func (q *jobQueue) acquire() error {
 	defer q.mu.Unlock()
 	switch {
 	case !q.ready || q.draining:
-		return errRuntimeUnavailable
+		return errNotReady
 	case q.slots >= slotCount:
 		return errSlotsBusy
 	}
@@ -230,5 +234,4 @@ func (q *jobQueue) drain(grace time.Duration) {
 	}
 	q.cancelWork()
 	<-finished
-	<-q.stopped
 }

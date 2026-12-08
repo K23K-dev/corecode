@@ -55,8 +55,8 @@ func (e *executor) prepare(ctx context.Context) bool {
 
 func (e *executor) removeLeftovers(ctx context.Context) error {
 	for _, image := range graderImages {
-		if inspected, err := e.docker.ImageInspect(ctx, image); err != nil || inspected.Os != "linux" {
-			return errors.New("a grader image is unavailable")
+		if _, err := e.docker.ImageInspect(ctx, image); err != nil {
+			return err
 		}
 	}
 	listed, err := e.docker.ContainerList(ctx, client.ContainerListOptions{
@@ -74,7 +74,7 @@ func (e *executor) removeLeftovers(ctx context.Context) error {
 	return nil
 }
 
-func (e *executor) run(ctx context.Context, runtime, name string, payload []byte) ([]byte, error) {
+func (e *executor) run(ctx context.Context, image, name string, payload []byte) ([]byte, error) {
 	runCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	failed := func(cause error) ([]byte, error) {
@@ -89,11 +89,6 @@ func (e *executor) run(ctx context.Context, runtime, name string, payload []byte
 		return nil, errContainerFailed
 	}
 
-	image := graderImages[runtime]
-	inspected, err := e.docker.ImageInspect(runCtx, image)
-	if err != nil || inspected.Config == nil || len(inspected.Config.Entrypoint) == 0 {
-		return failed(err)
-	}
 	if name == "" {
 		name = "cp-job-" + rand.Text()
 	}
@@ -101,7 +96,7 @@ func (e *executor) run(ctx context.Context, runtime, name string, payload []byte
 	// Setup finishes even if Stop arrives, so no half-made container remains.
 	setupCtx, finishSetup := context.WithTimeout(context.WithoutCancel(runCtx), 10*time.Second)
 	defer finishSetup()
-	created, err := e.docker.ContainerCreate(setupCtx, executionContainer(image, name, inspected.Config.Entrypoint))
+	created, err := e.docker.ContainerCreate(setupCtx, executionContainer(image, name))
 	if err != nil {
 		return failed(err)
 	}
@@ -167,7 +162,7 @@ func (e *executor) remove(name string) {
 	}
 }
 
-func executionContainer(image, name string, command []string) client.ContainerCreateOptions {
+func executionContainer(image, name string) client.ContainerCreateOptions {
 	processLimit := int64(256)
 	return client.ContainerCreateOptions{
 		Name: name,
@@ -175,8 +170,7 @@ func executionContainer(image, name string, command []string) client.ContainerCr
 			Image: image, User: "65534:65534", WorkingDir: "/work",
 			OpenStdin: true, StdinOnce: true, AttachStdin: true, AttachStdout: true, AttachStderr: true,
 			NetworkDisabled: true, Env: []string{"HOME=/work", "TMPDIR=/tmp"},
-			Entrypoint: append([]string{"/usr/bin/timeout", "--signal=KILL", "25s"}, command...),
-			Labels:     map[string]string{judgeLabel: "1"},
+			Labels: map[string]string{judgeLabel: "1"},
 		},
 		HostConfig: &container.HostConfig{
 			NetworkMode: "none", ReadonlyRootfs: true, CapDrop: []string{"ALL"},
