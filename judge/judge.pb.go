@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: judge.proto
 
-package judgev1
+package main
 
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -535,7 +535,7 @@ const file_judge_proto_rawDesc = "" +
 	"\x03Run\x12\x1d.corecode.judge.v1.RunRequest\x1a\x1c.corecode.judge.v1.RunResult\x12J\n" +
 	"\x06Submit\x12 .corecode.judge.v1.SubmitRequest\x1a\x1e.corecode.judge.v1.JobSnapshot\x12G\n" +
 	"\x06GetJob\x12\x1d.corecode.judge.v1.JobRequest\x1a\x1e.corecode.judge.v1.JobSnapshot\x12J\n" +
-	"\tCancelJob\x12\x1d.corecode.judge.v1.JobRequest\x1a\x1e.corecode.judge.v1.JobSnapshotB0Z.github.com/K23K-dev/corecode/judge/gen;judgev1b\x06proto3"
+	"\tCancelJob\x12\x1d.corecode.judge.v1.JobRequest\x1a\x1e.corecode.judge.v1.JobSnapshotB)Z'github.com/K23K-dev/corecode/judge;mainb\x06proto3"
 
 var (
 	file_judge_proto_rawDescOnce sync.Once

@@ -5,7 +5,7 @@ import { Code2 } from 'lucide-react';
 
 export default function TopBar({ children }: { children?: ReactNode }) {
   return (
-    <Group component="header" h={56} px="md" bg="dark.8" justify="space-between" wrap="nowrap">
+    <Group component="header" h={56} px="md" bg="dark.9" justify="space-between" wrap="nowrap">
       <Anchor
         component={Link}
         href="/"

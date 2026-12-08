@@ -2,13 +2,12 @@
 //
 // Source: judge.proto
 
-package judgev1connect
+package main
 
 import (
 	connect "connectrpc.com/connect"
 	context "context"
 	errors "errors"
-	gen "github.com/K23K-dev/corecode/judge/gen"
 	http "net/http"
 	strings "strings"
 )
@@ -45,10 +44,10 @@ const (
 
 // JudgeServiceClient is a client for the corecode.judge.v1.JudgeService service.
 type JudgeServiceClient interface {
-	Run(context.Context, *gen.RunRequest) (*gen.RunResult, error)
-	Submit(context.Context, *gen.SubmitRequest) (*gen.JobSnapshot, error)
-	GetJob(context.Context, *gen.JobRequest) (*gen.JobSnapshot, error)
-	CancelJob(context.Context, *gen.JobRequest) (*gen.JobSnapshot, error)
+	Run(context.Context, *RunRequest) (*RunResult, error)
+	Submit(context.Context, *SubmitRequest) (*JobSnapshot, error)
+	GetJob(context.Context, *JobRequest) (*JobSnapshot, error)
+	CancelJob(context.Context, *JobRequest) (*JobSnapshot, error)
 }
 
 // NewJudgeServiceClient constructs a client for the corecode.judge.v1.JudgeService service. By
@@ -60,27 +59,27 @@ type JudgeServiceClient interface {
 // http://api.acme.com or https://acme.com/grpc).
 func NewJudgeServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) JudgeServiceClient {
 	baseURL = strings.TrimRight(baseURL, "/")
-	judgeServiceMethods := gen.File_judge_proto.Services().ByName("JudgeService").Methods()
+	judgeServiceMethods := File_judge_proto.Services().ByName("JudgeService").Methods()
 	return &judgeServiceClient{
-		run: connect.NewClient[gen.RunRequest, gen.RunResult](
+		run: connect.NewClient[RunRequest, RunResult](
 			httpClient,
 			baseURL+JudgeServiceRunProcedure,
 			connect.WithSchema(judgeServiceMethods.ByName("Run")),
 			connect.WithClientOptions(opts...),
 		),
-		submit: connect.NewClient[gen.SubmitRequest, gen.JobSnapshot](
+		submit: connect.NewClient[SubmitRequest, JobSnapshot](
 			httpClient,
 			baseURL+JudgeServiceSubmitProcedure,
 			connect.WithSchema(judgeServiceMethods.ByName("Submit")),
 			connect.WithClientOptions(opts...),
 		),
-		getJob: connect.NewClient[gen.JobRequest, gen.JobSnapshot](
+		getJob: connect.NewClient[JobRequest, JobSnapshot](
 			httpClient,
 			baseURL+JudgeServiceGetJobProcedure,
 			connect.WithSchema(judgeServiceMethods.ByName("GetJob")),
 			connect.WithClientOptions(opts...),
 		),
-		cancelJob: connect.NewClient[gen.JobRequest, gen.JobSnapshot](
+		cancelJob: connect.NewClient[JobRequest, JobSnapshot](
 			httpClient,
 			baseURL+JudgeServiceCancelJobProcedure,
 			connect.WithSchema(judgeServiceMethods.ByName("CancelJob")),
@@ -91,14 +90,14 @@ func NewJudgeServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 
 // judgeServiceClient implements JudgeServiceClient.
 type judgeServiceClient struct {
-	run       *connect.Client[gen.RunRequest, gen.RunResult]
-	submit    *connect.Client[gen.SubmitRequest, gen.JobSnapshot]
-	getJob    *connect.Client[gen.JobRequest, gen.JobSnapshot]
-	cancelJob *connect.Client[gen.JobRequest, gen.JobSnapshot]
+	run       *connect.Client[RunRequest, RunResult]
+	submit    *connect.Client[SubmitRequest, JobSnapshot]
+	getJob    *connect.Client[JobRequest, JobSnapshot]
+	cancelJob *connect.Client[JobRequest, JobSnapshot]
 }
 
 // Run calls corecode.judge.v1.JudgeService.Run.
-func (c *judgeServiceClient) Run(ctx context.Context, req *gen.RunRequest) (*gen.RunResult, error) {
+func (c *judgeServiceClient) Run(ctx context.Context, req *RunRequest) (*RunResult, error) {
 	response, err := c.run.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
@@ -107,7 +106,7 @@ func (c *judgeServiceClient) Run(ctx context.Context, req *gen.RunRequest) (*gen
 }
 
 // Submit calls corecode.judge.v1.JudgeService.Submit.
-func (c *judgeServiceClient) Submit(ctx context.Context, req *gen.SubmitRequest) (*gen.JobSnapshot, error) {
+func (c *judgeServiceClient) Submit(ctx context.Context, req *SubmitRequest) (*JobSnapshot, error) {
 	response, err := c.submit.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
@@ -116,7 +115,7 @@ func (c *judgeServiceClient) Submit(ctx context.Context, req *gen.SubmitRequest)
 }
 
 // GetJob calls corecode.judge.v1.JudgeService.GetJob.
-func (c *judgeServiceClient) GetJob(ctx context.Context, req *gen.JobRequest) (*gen.JobSnapshot, error) {
+func (c *judgeServiceClient) GetJob(ctx context.Context, req *JobRequest) (*JobSnapshot, error) {
 	response, err := c.getJob.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
@@ -125,7 +124,7 @@ func (c *judgeServiceClient) GetJob(ctx context.Context, req *gen.JobRequest) (*
 }
 
 // CancelJob calls corecode.judge.v1.JudgeService.CancelJob.
-func (c *judgeServiceClient) CancelJob(ctx context.Context, req *gen.JobRequest) (*gen.JobSnapshot, error) {
+func (c *judgeServiceClient) CancelJob(ctx context.Context, req *JobRequest) (*JobSnapshot, error) {
 	response, err := c.cancelJob.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
@@ -135,10 +134,10 @@ func (c *judgeServiceClient) CancelJob(ctx context.Context, req *gen.JobRequest)
 
 // JudgeServiceHandler is an implementation of the corecode.judge.v1.JudgeService service.
 type JudgeServiceHandler interface {
-	Run(context.Context, *gen.RunRequest) (*gen.RunResult, error)
-	Submit(context.Context, *gen.SubmitRequest) (*gen.JobSnapshot, error)
-	GetJob(context.Context, *gen.JobRequest) (*gen.JobSnapshot, error)
-	CancelJob(context.Context, *gen.JobRequest) (*gen.JobSnapshot, error)
+	Run(context.Context, *RunRequest) (*RunResult, error)
+	Submit(context.Context, *SubmitRequest) (*JobSnapshot, error)
+	GetJob(context.Context, *JobRequest) (*JobSnapshot, error)
+	CancelJob(context.Context, *JobRequest) (*JobSnapshot, error)
 }
 
 // NewJudgeServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -147,7 +146,7 @@ type JudgeServiceHandler interface {
 // By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
 // and JSON codecs. They also support gzip compression.
 func NewJudgeServiceHandler(svc JudgeServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	judgeServiceMethods := gen.File_judge_proto.Services().ByName("JudgeService").Methods()
+	judgeServiceMethods := File_judge_proto.Services().ByName("JudgeService").Methods()
 	judgeServiceRunHandler := connect.NewUnaryHandlerSimple(
 		JudgeServiceRunProcedure,
 		svc.Run,
@@ -191,18 +190,18 @@ func NewJudgeServiceHandler(svc JudgeServiceHandler, opts ...connect.HandlerOpti
 // UnimplementedJudgeServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedJudgeServiceHandler struct{}
 
-func (UnimplementedJudgeServiceHandler) Run(context.Context, *gen.RunRequest) (*gen.RunResult, error) {
+func (UnimplementedJudgeServiceHandler) Run(context.Context, *RunRequest) (*RunResult, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("corecode.judge.v1.JudgeService.Run is not implemented"))
 }
 
-func (UnimplementedJudgeServiceHandler) Submit(context.Context, *gen.SubmitRequest) (*gen.JobSnapshot, error) {
+func (UnimplementedJudgeServiceHandler) Submit(context.Context, *SubmitRequest) (*JobSnapshot, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("corecode.judge.v1.JudgeService.Submit is not implemented"))
 }
 
-func (UnimplementedJudgeServiceHandler) GetJob(context.Context, *gen.JobRequest) (*gen.JobSnapshot, error) {
+func (UnimplementedJudgeServiceHandler) GetJob(context.Context, *JobRequest) (*JobSnapshot, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("corecode.judge.v1.JudgeService.GetJob is not implemented"))
 }
 
-func (UnimplementedJudgeServiceHandler) CancelJob(context.Context, *gen.JobRequest) (*gen.JobSnapshot, error) {
+func (UnimplementedJudgeServiceHandler) CancelJob(context.Context, *JobRequest) (*JobSnapshot, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("corecode.judge.v1.JudgeService.CancelJob is not implemented"))
 }

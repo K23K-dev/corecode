@@ -8,7 +8,7 @@ import {
 import { createGrpcTransport } from '@connectrpc/connect-node';
 import { HTTPException } from 'hono/http-exception';
 import type { JobSnapshot, RunResult } from '../shared';
-import * as pb from './gen/judge_pb';
+import * as pb from './judge_pb';
 
 type JudgeClient = Client<typeof pb.JudgeService>;
 
@@ -26,17 +26,12 @@ function connect() {
   if (cached) return cached;
   const token = process.env.JUDGE_TOKEN ?? '';
   if (token.length < 32) throw new Error('JUDGE_TOKEN must be at least 32 characters.');
-  const address = process.env.JUDGE_URL?.trim();
-  if (!address) throw new Error('JUDGE_URL is required, for example https://judge.example.com.');
-  const url = new URL(address);
-  const local =
-    url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
-  if (url.protocol !== 'https:' && !local)
-    throw new Error('JUDGE_URL must use https:// (http:// only for this machine).');
+  const baseUrl = process.env.JUDGE_URL?.trim();
+  if (!baseUrl) throw new Error('JUDGE_URL is required, for example https://judge.example.com.');
   return (cached = createClient(
     pb.JudgeService,
     createGrpcTransport({
-      baseUrl: url.origin,
+      baseUrl,
       interceptors: [
         (next) => (request) => {
           request.header.set('authorization', `Bearer ${token}`);

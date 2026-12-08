@@ -6,7 +6,7 @@ plugins:
     opt: module=github.com/K23K-dev/corecode/judge
   - local: [go, run, connectrpc.com/connect/cmd/protoc-gen-connect-go@v1.21.0]
     out: judge
-    opt: [module=github.com/K23K-dev/corecode/judge, simple]
+    opt: [module=github.com/K23K-dev/corecode/judge, simple, package_suffix]
   - local: protoc-gen-es
-    out: src/server/gen
+    out: src/server
     opt: target=ts

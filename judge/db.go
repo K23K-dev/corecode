@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 
-	judgev1 "github.com/K23K-dev/corecode/judge/gen"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -32,7 +31,7 @@ func (s submission) fingerprint() string {
 
 type storedJob struct {
 	id, state, fingerprint string
-	result                 *judgev1.RunResult
+	result                 *RunResult
 	failure                *string
 }
 
@@ -51,7 +50,7 @@ func scanJob(row pgx.Row) (*storedJob, error) {
 		return nil, err
 	}
 	if len(result) != 0 {
-		job.result = &judgev1.RunResult{}
+		job.result = &RunResult{}
 		if err := protojson.Unmarshal(result, job.result); err != nil {
 			return nil, err
 		}
@@ -136,7 +135,7 @@ func (s *jobStore) claim(ctx context.Context) (*claimedJob, error) {
 	return job, nil
 }
 
-func (s *jobStore) finish(ctx context.Context, job *claimedJob, result *judgev1.RunResult, failure string, retry bool) error {
+func (s *jobStore) finish(ctx context.Context, job *claimedJob, result *RunResult, failure string, retry bool) error {
 	var encoded []byte
 	if result != nil {
 		var err error

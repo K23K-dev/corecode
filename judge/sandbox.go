@@ -20,7 +20,7 @@ const maxExecutionOutput = 512000
 const judgeLabel = "code-practice.judge"
 
 var graderImages = map[string]string{
-	"python": "cp-practice-python:3", "sql": "cp-practice-python:3", "javascript": "coding-practice-js:4",
+	"python": "cp-practice-python:3", "javascript": "coding-practice-js:4",
 }
 
 type limitError string
@@ -35,11 +35,11 @@ const (
 
 var errContainerFailed = errors.New("The execution container failed. Try again shortly.")
 
-type executor struct{ docker *client.Client }
+type sandbox struct{ docker *client.Client }
 
-func (e *executor) prepare(ctx context.Context) bool {
+func (s *sandbox) prepare(ctx context.Context) bool {
 	for waiting := false; ; waiting = true {
-		if e.removeLeftovers(ctx) == nil {
+		if s.removeLeftovers(ctx) == nil {
 			return true
 		}
 		if !waiting {
@@ -53,20 +53,20 @@ func (e *executor) prepare(ctx context.Context) bool {
 	}
 }
 
-func (e *executor) removeLeftovers(ctx context.Context) error {
+func (s *sandbox) removeLeftovers(ctx context.Context) error {
 	for _, image := range graderImages {
-		if _, err := e.docker.ImageInspect(ctx, image); err != nil {
+		if _, err := s.docker.ImageInspect(ctx, image); err != nil {
 			return err
 		}
 	}
-	listed, err := e.docker.ContainerList(ctx, client.ContainerListOptions{
+	listed, err := s.docker.ContainerList(ctx, client.ContainerListOptions{
 		All: true, Filters: make(client.Filters).Add("label", judgeLabel+"=1"),
 	})
 	if err != nil {
 		return err
 	}
 	for _, item := range listed.Items {
-		_, err := e.docker.ContainerRemove(ctx, item.ID, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
+		_, err := s.docker.ContainerRemove(ctx, item.ID, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
 		if err != nil && !errdefs.IsNotFound(err) {
 			return err
 		}
@@ -74,7 +74,7 @@ func (e *executor) removeLeftovers(ctx context.Context) error {
 	return nil
 }
 
-func (e *executor) run(ctx context.Context, image, name string, payload []byte) ([]byte, error) {
+func (s *sandbox) run(ctx context.Context, image, name string, payload []byte) ([]byte, error) {
 	runCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	failed := func(cause error) ([]byte, error) {
@@ -92,15 +92,15 @@ func (e *executor) run(ctx context.Context, image, name string, payload []byte) 
 	if name == "" {
 		name = "cp-job-" + rand.Text()
 	}
-	defer e.remove(name)
+	defer s.remove(name)
 	// Setup finishes even if Stop arrives, so no half-made container remains.
 	setupCtx, finishSetup := context.WithTimeout(context.WithoutCancel(runCtx), 10*time.Second)
 	defer finishSetup()
-	created, err := e.docker.ContainerCreate(setupCtx, executionContainer(image, name))
+	created, err := s.docker.ContainerCreate(setupCtx, executionContainer(image, name))
 	if err != nil {
 		return failed(err)
 	}
-	stream, err := e.docker.ContainerAttach(setupCtx, created.ID, client.ContainerAttachOptions{
+	stream, err := s.docker.ContainerAttach(setupCtx, created.ID, client.ContainerAttachOptions{
 		Stream: true, Stdin: true, Stdout: true, Stderr: true,
 	})
 	if err != nil {
@@ -110,7 +110,7 @@ func (e *executor) run(ctx context.Context, image, name string, payload []byte) 
 	finishSetup()
 	stopClosing := context.AfterFunc(runCtx, stream.Close)
 	defer stopClosing()
-	if _, err = e.docker.ContainerStart(runCtx, created.ID, client.ContainerStartOptions{}); err != nil {
+	if _, err = s.docker.ContainerStart(runCtx, created.ID, client.ContainerStartOptions{}); err != nil {
 		return failed(err)
 	}
 
@@ -130,7 +130,7 @@ func (e *executor) run(ctx context.Context, image, name string, payload []byte) 
 		return failed(err)
 	}
 	// Always receive the SDK's unbuffered wait result, or its goroutine leaks.
-	wait := e.docker.ContainerWait(runCtx, created.ID, client.ContainerWaitOptions{Condition: container.WaitConditionNotRunning})
+	wait := s.docker.ContainerWait(runCtx, created.ID, client.ContainerWaitOptions{Condition: container.WaitConditionNotRunning})
 	var exit container.WaitResponse
 	select {
 	case exit = <-wait.Result:
@@ -140,7 +140,7 @@ func (e *executor) run(ctx context.Context, image, name string, payload []byte) 
 	switch {
 	case runCtx.Err() != nil || exit.Error != nil:
 		return failed(runCtx.Err())
-	case exit.StatusCode != 0 && e.oomKilled(runCtx, created.ID):
+	case exit.StatusCode != 0 && s.oomKilled(runCtx, created.ID):
 		return nil, errOutOfMemory
 	case exit.StatusCode != 0:
 		return failed(nil)
@@ -148,15 +148,15 @@ func (e *executor) run(ctx context.Context, image, name string, payload []byte) 
 	return stdout.Bytes(), nil
 }
 
-func (e *executor) oomKilled(ctx context.Context, id string) bool {
-	inspected, err := e.docker.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
+func (s *sandbox) oomKilled(ctx context.Context, id string) bool {
+	inspected, err := s.docker.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
 	return err == nil && inspected.Container.State != nil && inspected.Container.State.OOMKilled
 }
 
-func (e *executor) remove(name string) {
+func (s *sandbox) remove(name string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_, err := e.docker.ContainerRemove(ctx, name, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
+	_, err := s.docker.ContainerRemove(ctx, name, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
 	if err != nil && !errdefs.IsNotFound(err) {
 		log.Print("A grading container could not be removed; the next judge start removes it.")
 	}
@@ -169,7 +169,7 @@ func executionContainer(image, name string) client.ContainerCreateOptions {
 		Config: &container.Config{
 			Image: image, User: "65534:65534", WorkingDir: "/work",
 			OpenStdin: true, StdinOnce: true, AttachStdin: true, AttachStdout: true, AttachStderr: true,
-			NetworkDisabled: true, Env: []string{"HOME=/work", "TMPDIR=/tmp"},
+			Env:    []string{"HOME=/work", "TMPDIR=/tmp"},
 			Labels: map[string]string{judgeLabel: "1"},
 		},
 		HostConfig: &container.HostConfig{

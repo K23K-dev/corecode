@@ -2,7 +2,6 @@ import CodeMirror from '@uiw/react-codemirror';
 import { vscodeDark } from '@uiw/codemirror-theme-vscode';
 import { python } from '@codemirror/lang-python';
 import { javascript } from '@codemirror/lang-javascript';
-import { sql, SQLite } from '@codemirror/lang-sql';
 import { html } from '@codemirror/lang-html';
 import { css } from '@codemirror/lang-css';
 import { EditorView, keymap } from '@codemirror/view';
@@ -27,7 +26,6 @@ const languages: Record<string, Extension> = {
   JavaScript: javascript(),
   React: javascript({ jsx: true }),
   TypeScript: javascript({ jsx: true, typescript: true }),
-  SQL: sql({ dialect: SQLite }),
   HTML: html(),
   CSS: css(),
 };

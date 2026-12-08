@@ -4,7 +4,6 @@ import copy
 import io
 import json
 import math
-import sqlite3
 import sys
 import time
 import types
@@ -135,34 +134,6 @@ def grade_python_case(code, case, scientific):
     return repr(actual)[:4000]
 
 
-def grade_sql_case(code, case):
-    with contextlib.closing(sqlite3.connect(':memory:')) as connection:
-        connection.executescript(case['setup'])
-        connection.execute('PRAGMA query_only=ON')
-        connection.set_authorizer(lambda action, *_: sqlite3.SQLITE_DENY if action in {
-            sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH, sqlite3.SQLITE_PRAGMA
-        } else sqlite3.SQLITE_OK)
-        ticks = [0]
-        def limit():
-            ticks[0] += 1
-            return int(ticks[0] > 10000)
-        connection.set_progress_handler(limit, 1000)
-        cursor = connection.execute(code)
-        rows = cursor.fetchmany(1001)
-        assert len(rows) <= 1000, 'Query returned too many rows'
-        expected = case['rows']
-        assert len(rows) == len(expected), f'Returned {rows!r}'
-        def equal(a, b):
-            if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-                return math.isclose(a, b, rel_tol=1e-7, abs_tol=1e-8)
-            return a == b
-        assert all(len(a) == len(b) and all(equal(x, y) for x, y in zip(a, b))
-                   for a, b in zip(rows, expected)), f'Returned {rows!r}'
-        if case.get('columns'):
-            assert [item[0] for item in cursor.description] == case['columns'], 'Check the output column aliases'
-        return json.dumps(rows)[:4000]
-
-
 def grade_submission(job):
     started = time.perf_counter()
     spec = job['spec']
@@ -176,10 +147,7 @@ def grade_submission(job):
                   'expected': case['expected'], 'passed': False, 'actual': ''}
         try:
             with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
-                if spec['runtime'] == 'sql':
-                    result['actual'] = grade_sql_case(code, case)
-                else:
-                    result['actual'] = grade_python_case(code, case, scientific)
+                result['actual'] = grade_python_case(code, case, scientific)
             result['passed'] = True
         except BaseException as error:
             result['error'] = (type(error).__name__ + ': ' + str(error))[:4000]

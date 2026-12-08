@@ -6,25 +6,26 @@ Problems, grading cases, and progress live in Neon.
 ## How it works
 
 - **Practice platform.** Problems come in decks for Python (with NumPy, pandas, and PyTorch
-  helpers), SQL, frontend, and Express backend work. Run grades the first example; Submit
-  grades every case. Drafts and stars autosave (`src/lib/progress-store.ts`), and only an
-  accepted submission marks a problem solved. The graders live in `judge/graders/`: Python,
-  SQL on SQLite, frontend code in headless Chromium, and backends against an in-memory Postgres.
+  helpers), frontend, and Express backend work. Run grades the first example; Submit grades
+  every case. Drafts and stars autosave (`src/lib/progress-store.ts`), and only an accepted
+  submission marks a problem solved. The graders live in `judge/sandbox/`: `grade.py` for
+  Python, and `grade.mjs` for frontend code in headless Chromium and backends against an
+  in-memory Postgres.
 - **Execution service.** The website calls the Go judge over gRPC (`judge/judge.proto`,
-  `judge/rpc.go`). Every grading runs in a fresh Docker container with no network, a read-only
+  `judge/main.go`). Every grading runs in a fresh Docker container with no network, a read-only
   filesystem, no capabilities, 1 GiB of memory, 2 CPUs, and 256 processes. After 20 seconds
-  the judge kills and removes it (`judge/executor.go`). Stop cancels a queued or running
-  submission, and a Run stops when its request is canceled (`judge/queue.go`).
+  the judge kills and removes it (`judge/sandbox.go`). Stop cancels a queued or running
+  submission, and a Run stops when its request is canceled (`judge/main.go`).
 - **Durable queue.** Submit stores the job in Postgres before answering, keyed by a UUID the
   browser reuses on every retry (`src/lib/useRunner.ts`). `INSERT … ON CONFLICT DO NOTHING`
-  makes those retries idempotent (`judge/store.go`). Two execution slots claim jobs with
+  makes those retries idempotent (`judge/db.go`). Two execution slots claim jobs with
   `FOR UPDATE SKIP LOCKED` under a 60-second lease and an owner token. If a judge dies, its
   job is claimed again once the lease expires, and the old owner's result is rejected. A job
   interrupted twice fails instead of looping, and leftover containers are removed at startup.
 
 ## Project layout
 
-- `src/app/`: Next.js pages: `page.tsx` is the problem list (`/`) with its search, and
+- `src/app/`: Next.js pages: `page.tsx` is the problem list (`/`), and
   `problems/[id]/page.tsx` is a problem. `api/[...path]/route.ts` hands every `/api` request to
   `server/router.ts`.
 - `src/components/`: React components, built from Mantine components.
@@ -35,11 +36,18 @@ Problems, grading cases, and progress live in Neon.
   - `router.ts`: every endpoint (a Hono router), with its request checks, Zod schemas, and
     error responses.
   - `db.ts`: the database pool and all the SQL.
-  - `judge.ts`: the Go judge's gRPC client, with its generated code in `gen/`.
-- `judge/`: the Go gRPC judge (durable queue, Docker executor, grading). `judge.proto` is its
-  gRPC contract: `npm run judge:generate` rebuilds the Go and TypeScript code from it, as set
-  in `buf.gen.yaml`. `graders/` holds the Python and JavaScript grader images, and `deploy/`
-  the VM's systemd unit and Caddyfile.
+  - `judge.ts`: the Go judge's gRPC client. `judge_pb.ts` is generated from `judge.proto`.
+- `judge/`: the Go gRPC judge.
+  - `main.go`: starts the judge and answers its four gRPC calls (Run, Submit, GetJob,
+    CancelJob).
+  - `queue.go`: the two execution slots, the claim loop for queued submissions, and grading.
+  - `db.go`: all the SQL.
+  - `sandbox.go`: runs each grading in a fresh, locked-down Docker container.
+  - `judge.proto`: the gRPC contract. `npm run judge:generate` rebuilds `judge.pb.go`,
+    `judge.connect.go`, and `src/server/judge_pb.ts` from it, as set in `buf.gen.yaml`.
+  - `sandbox/`: the two grader images (`python.Dockerfile` with `grade.py`,
+    `javascript.Dockerfile` with `grade.mjs`).
+  - `deploy/`: the VM's systemd unit and Caddyfile.
 
 Names: a *problem* is one coding question; the *catalog* is every deck and problem;
 *progress* is saved drafts, stars, and solved problems (only an accepted submission marks one

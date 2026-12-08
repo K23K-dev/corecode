@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { ColorSchemeScript, MantineProvider, mantineHtmlProps } from '@mantine/core';
 import AppProvider from '../components/AppProvider';
 import { theme } from '../lib/theme';
@@ -10,11 +10,15 @@ export const metadata: Metadata = {
   description: 'A personal coding workbench for short, focused practice.',
 };
 
-export const viewport: Viewport = { themeColor: '#242424' };
+export const viewport: Viewport = { themeColor: '#1f1f1f' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" {...mantineHtmlProps}>
+    <html
+      lang="en"
+      {...mantineHtmlProps}
+      style={{ '--mantine-color-body': 'var(--mantine-color-dark-8)' } as CSSProperties}
+    >
       <head>
         <ColorSchemeScript forceColorScheme="dark" />
       </head>

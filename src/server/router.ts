@@ -19,15 +19,9 @@ const ProgressChangesSchema = z.object({
 export const router = new Hono().basePath('/api');
 
 router.use(async (c, next) => {
-  const host = c.req.header('host')?.replace(/:\d+$/, '') ?? '';
-  if (process.env.VERCEL !== '1' && !['127.0.0.1', 'localhost', '[::1]'].includes(host))
-    throw new HTTPException(403, {
-      message: 'This endpoint is available only through the local application.',
-    });
   const site = c.req.header('sec-fetch-site') ?? 'same-origin';
   if (c.req.method !== 'GET' && site !== 'same-origin')
     throw new HTTPException(403, { message: 'Changes must come from the app itself.' });
-  c.header('Cache-Control', 'no-store');
   await next();
 });
 
