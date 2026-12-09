@@ -65,7 +65,7 @@ func (s *jobStore) find(ctx context.Context, id string) (*storedJob, error) {
 func (s *jobStore) submit(ctx context.Context, id, problemID, code string) (*storedJob, error) {
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO jobs (id, problem_id, code)
-		SELECT $1, id, $3 FROM problems WHERE id = $2 AND active
+		SELECT $1, id, $3 FROM problems WHERE id = $2
 		ON CONFLICT (id) DO NOTHING`, id, problemID, code)
 	if err != nil {
 		return nil, err
@@ -130,11 +130,8 @@ func (s *jobStore) finish(ctx context.Context, job *claimedJob, state string, re
 		if state != "completed" {
 			return nil
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO submissions (id, problem_id, attempt) VALUES ($1, $2, $3)`,
-			"judge:"+job.id, job.problemID, attempt(job, result, total)); err != nil {
-			return err
-		}
-		_, err = tx.Exec(ctx, `UPDATE profile SET revision = revision + 1`)
+		_, err = tx.Exec(ctx, `INSERT INTO submissions (id, problem_id, attempt) VALUES ($1, $2, $3)`,
+			"judge:"+job.id, job.problemID, attempt(job, result, total))
 		return err
 	})
 }

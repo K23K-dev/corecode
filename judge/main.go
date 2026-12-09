@@ -51,8 +51,12 @@ func serve(ctx context.Context) error {
 		return errors.New("Cannot configure Docker; check DOCKER_HOST and Docker TLS settings.")
 	}
 	defer docker.Close()
+	box := &sandbox{docker: docker}
+	if !box.prepare(ctx) {
+		return nil
+	}
 
-	queue := newJobQueue(&jobStore{pool: pool}, &sandbox{docker: docker})
+	queue := newJobQueue(&jobStore{pool: pool}, box)
 	go queue.start()
 	protocols := new(http.Protocols)
 	protocols.SetUnencryptedHTTP2(true)
@@ -161,7 +165,7 @@ func databaseConfig(value string) (*pgxpool.Config, error) {
 		return nil, errors.New("POSTGRES_URL must be a PostgreSQL connection string.")
 	}
 	connection := database.ConnConfig
-	database.MaxConns, database.MinConns, database.MinIdleConns = 4, 0, 0
+	database.MaxConns = 4
 	database.MaxConnIdleTime = 10 * time.Second
 	connection.ConnectTimeout = 5 * time.Second
 	connection.RuntimeParams["statement_timeout"] = "15000"

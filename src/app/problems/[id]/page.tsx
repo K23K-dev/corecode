@@ -3,9 +3,7 @@
 import { use, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { useRouter } from 'next/navigation';
 import {
-  ActionIcon,
   Alert,
   Box,
   Button,
@@ -18,18 +16,9 @@ import {
   Text,
   Title,
 } from '@mantine/core';
-import {
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronUp,
-  FileQuestion,
-  List,
-  RotateCcw,
-  Square,
-} from 'lucide-react';
+import { ChevronDown, ChevronUp, FileQuestion, List, RotateCcw, Square } from 'lucide-react';
 import type { Problem } from '../../../shared';
-import { ProgressWarning, useAppData } from '../../../components/AppProvider';
+import { useAppData } from '../../../components/AppProvider';
 import type { ProblemTab } from '../../../components/ProblemPanel';
 import Results from '../../../components/Results';
 import TopBar from '../../../components/TopBar';
@@ -67,16 +56,13 @@ export default function ProblemPage({
 }
 
 function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: ProblemTab }) {
-  const router = useRouter();
-  const { catalog, store } = useAppData();
-  const problems = catalog.problems;
-  const { progress } = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const { store } = useAppData();
+  const { progress, drafts } = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const saved = progress[problem.id];
   const [showReset, setShowReset] = useState(false);
   const [mobilePane, setMobilePane] = useState('problem');
-  const code = saved?.draft ?? problem.starterCode;
   const attempts = saved?.attempts ?? [];
-  const currentIndex = problems.findIndex((item) => item.id === problem.id);
+  const code = drafts[problem.id] ?? attempts.at(-1)?.code ?? problem.starterCode;
   const showCode = useCallback(() => setMobilePane('code'), []);
   const {
     execution,
@@ -95,14 +81,12 @@ function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: Pr
     document.title = `${problem.title} · Code Practice`;
   }, [problem.title]);
 
-  const openProblem = (next: Problem) => router.push(`/problems/${encodeURIComponent(next.id)}`);
-
   const updateDraft = useCallback(
     (next: string) => store.setDraft(problem.id, next),
     [store, problem.id],
   );
   const showCodeLimit = useCallback(() => {
-    setNotice('That edit was not applied: code is limited to 32,768 characters (50 KiB).');
+    setNotice('That edit was not applied: code is limited to 32,768 characters.');
   }, [setNotice]);
 
   function resetDraft() {
@@ -115,38 +99,17 @@ function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: Pr
   return (
     <Stack h="100dvh" gap={0}>
       <TopBar>
-        <Group gap={4} wrap="nowrap">
-          <Button
-            component={Link}
-            href="/"
-            variant="subtle"
-            color="gray"
-            leftSection={<List size={17} />}
-            aria-label="Back to practice"
-          >
-            {problem.deck}
-          </Button>
-          <ActionIcon
-            variant="subtle"
-            color="gray"
-            aria-label="Previous problem"
-            disabled={currentIndex <= 0}
-            onClick={() => openProblem(problems[currentIndex - 1])}
-          >
-            <ChevronLeft size={17} />
-          </ActionIcon>
-          <ActionIcon
-            variant="subtle"
-            color="gray"
-            aria-label="Next problem"
-            disabled={currentIndex < 0 || currentIndex >= problems.length - 1}
-            onClick={() => openProblem(problems[currentIndex + 1])}
-          >
-            <ChevronRight size={17} />
-          </ActionIcon>
-        </Group>
+        <Button
+          component={Link}
+          href="/"
+          variant="subtle"
+          color="gray"
+          leftSection={<List size={17} />}
+          aria-label="Back to practice"
+        >
+          {problem.deck}
+        </Button>
       </TopBar>
-      <ProgressWarning store={store} />
       <SegmentedControl
         hiddenFrom="sm"
         fullWidth
@@ -255,13 +218,10 @@ function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: Pr
                     variant="default"
                     onClick={() => void execute('example')}
                     aria-label="Run example"
-                    title="Run example · Ctrl+Enter"
                   >
                     Run
                   </Button>
-                  <Button onClick={() => void execute('submit')} title="Ctrl+Shift+Enter">
-                    Submit
-                  </Button>
+                  <Button onClick={() => void execute('submit')}>Submit</Button>
                 </>
               )}
             </Group>

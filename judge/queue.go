@@ -18,7 +18,7 @@ const (
 
 var (
 	errSlotsBusy      = errors.New("Both execution slots are busy. Try again shortly.")
-	errNotReady       = errors.New("The judge is not ready yet.")
+	errDraining       = errors.New("The judge is shutting down.")
 	errInvalidGrading = errors.New("This problem's grading is broken.")
 )
 
@@ -31,7 +31,6 @@ type jobQueue struct {
 	running    sync.WaitGroup
 
 	mu       sync.Mutex
-	ready    bool
 	draining bool
 	slots    int
 	active   map[string]context.CancelFunc
@@ -46,12 +45,6 @@ func newJobQueue(store *jobStore, sandbox *sandbox) *jobQueue {
 }
 
 func (q *jobQueue) start() {
-	if !q.sandbox.prepare(q.ctx) {
-		return
-	}
-	q.mu.Lock()
-	q.ready = true
-	q.mu.Unlock()
 	time.AfterFunc(leaseDuration+time.Second, q.notify)
 	for {
 		for q.claimOne() {
@@ -166,8 +159,8 @@ func (q *jobQueue) acquire() error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	switch {
-	case !q.ready || q.draining:
-		return errNotReady
+	case q.draining:
+		return errDraining
 	case q.slots >= slotCount:
 		return errSlotsBusy
 	}

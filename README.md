@@ -1,14 +1,14 @@
 # Code Practice
 
 A Next.js coding-practice website with a TypeScript frontend and API, plus a Go judge.
-Problems, grading cases, and progress live in Neon.
+Problems, grading cases, and submissions live in Neon; drafts and stars stay in the browser.
 
 ## How it works
 
 - **Practice platform.** Problems come in decks for Python (with NumPy, pandas, and PyTorch
   helpers), frontend, and Express backend work. Run grades the first example; Submit grades
-  every case. Drafts and stars autosave (`src/lib/progress-store.ts`), and only an accepted
-  submission marks a problem solved. The graders live in `judge/sandbox/`: `grade.py` for
+  every case. Drafts and stars save in the browser (`src/lib/progress-store.ts`), and only an
+  accepted submission marks a problem solved. The graders live in `judge/sandbox/`: `grade.py` for
   Python, and `grade.mjs` for frontend code in headless Chromium and backends against an
   in-memory Postgres.
 - **Execution service.** The website calls the Go judge over gRPC (`judge/judge.proto`,
@@ -21,9 +21,8 @@ Problems, grading cases, and progress live in Neon.
   makes those retries idempotent (`judge/db.go`). Two execution slots claim jobs with
   `FOR UPDATE SKIP LOCKED` under a 60-second lease and an owner token. If a judge dies, its
   job is claimed again once the lease expires, and the old owner's result is rejected. A
-  finished job, its saved submission, and the progress revision are written in one transaction.
-  A job interrupted twice fails instead of looping, and leftover containers are removed at
-  startup.
+  finished job and its saved submission are written in one transaction. A job interrupted
+  twice fails instead of looping, and leftover containers are removed at startup.
 
 ## Project layout
 
@@ -31,9 +30,10 @@ Problems, grading cases, and progress live in Neon.
   `problems/[id]/page.tsx` is a problem. `api/[...path]/route.ts` hands every `/api` request to
   `server/router.ts`.
 - `src/components/`: React components, built from Mantine components.
-- `src/lib/`: browser code: `api.ts` (fetch), `progress-store.ts` (saved progress and
-  autosave), `useRunner.ts` (Run, Submit, and Stop), and `theme.ts` (the Mantine theme).
-- `src/shared.ts`: the types both sides use, and the merge that autosave applies.
+- `src/lib/`: browser code: `api.ts` (fetch), `progress-store.ts` (drafts and stars in the
+  browser, plus solved problems from the server), `useRunner.ts` (Run, Submit, and Stop), and
+  `theme.ts` (the Mantine theme).
+- `src/shared.ts`: the types both sides use.
 - `src/server/`: the backend.
   - `router.ts`: every endpoint (a Hono router), with its request checks, Zod schemas, and
     error responses.
@@ -52,8 +52,9 @@ Problems, grading cases, and progress live in Neon.
   - `deploy/`: the VM's systemd unit and Caddyfile.
 
 Names: a *problem* is one coding question; the *catalog* is every deck and problem;
-*progress* is saved drafts, stars, and solved problems (only an accepted submission marks one
-solved); a *run* checks the first example; a *submission* is graded on every case and saved.
+*progress* is your solved problems and past submissions (only an accepted submission marks a
+problem solved); a *run* checks the first example; a *submission* is graded on every case and
+saved.
 
 ## Run locally
 
@@ -79,7 +80,7 @@ rebuilds the Docker grading images, and `npm run judge:build-linux` builds the j
 
 Use the **Next.js** framework preset with default build/output settings.
 Keep **Vercel Authentication → All Deployments** enabled: the app has no sign-in of its own
-and shares one personal profile. Set these variables in Production only:
+and keeps one person's progress. Set these variables in Production only:
 
 - `POSTGRES_URL`: the existing Neon connection.
 - `JUDGE_URL`: the judge's HTTPS address, the same one used locally.

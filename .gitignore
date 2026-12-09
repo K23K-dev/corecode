@@ -9,11 +9,7 @@ __pycache__/
 *.tsbuildinfo
 next-env.d.ts
 
-# Private configuration, database, and source snapshots
+# Private configuration
 .env
 .env.*
 !.env.example
-.local/
-
-# Local documentation
-/docs/

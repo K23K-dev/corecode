@@ -1,14 +1,7 @@
 'use client';
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
-import { Alert, Button, EmptyState, Group, Loader } from '@mantine/core';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Button, EmptyState, Loader } from '@mantine/core';
 import { CircleAlert } from 'lucide-react';
 import { requestJson } from '../lib/api';
 import { ProgressStore } from '../lib/progress-store';
@@ -20,40 +13,22 @@ const AppContext = createContext<AppData | null>(null);
 
 export const useAppData = () => useContext(AppContext)!;
 
-export function ProgressWarning({ store }: { store: ProgressStore }) {
-  const { warning } = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  return warning ? (
-    <Alert color="yellow" radius={0} role="alert">
-      <Group justify="space-between">
-        {warning}
-        <Button size="xs" variant="light" color="yellow" onClick={store.retry}>
-          Retry
-        </Button>
-      </Group>
-    </Alert>
-  ) : null;
-}
-
 export default function AppProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState<AppData | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    let store: ProgressStore | undefined;
     setError('');
     void (async () => {
       try {
-        const catalog = await requestJson<Catalog>('/api/catalog', {
-          failure: 'The problem catalog is unavailable. Please retry in a moment.',
-        });
-        if (!active) return;
-        store = await ProgressStore.open();
-        if (!active) {
-          store.dispose();
-          return;
-        }
-        setLoaded({ catalog, store });
+        const [catalog, store] = await Promise.all([
+          requestJson<Catalog>('/api/catalog', {
+            failure: 'The problem catalog is unavailable. Please retry in a moment.',
+          }),
+          ProgressStore.open(),
+        ]);
+        if (active) setLoaded({ catalog, store });
       } catch (reason) {
         if (active)
           setError(reason instanceof Error ? reason.message : 'The database is unavailable.');
@@ -61,7 +36,6 @@ export default function AppProvider({ children }: { children: ReactNode }) {
     })();
     return () => {
       active = false;
-      store?.dispose();
     };
   }, [attempt]);
   if (loaded) return <AppContext.Provider value={loaded}>{children}</AppContext.Provider>;

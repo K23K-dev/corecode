@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { z, ZodError } from 'zod';
 import { MAX_CODE_CHARACTERS } from '../shared';
-import { readCatalog, readState, writeState } from './db';
+import { readCatalog, readProgress } from './db';
 import { judge } from './judge';
 
 const code = z.string().max(MAX_CODE_CHARACTERS);
@@ -11,10 +11,6 @@ const ExecutionRequest = z.discriminatedUnion('mode', [
   z.object({ ...execution, mode: z.literal('example') }),
   z.object({ ...execution, mode: z.literal('submit'), submissionId: z.string() }),
 ]);
-const ProgressChangesSchema = z.object({
-  drafts: z.record(z.string(), z.object({ at: z.iso.datetime(), value: code })),
-  stars: z.record(z.string(), z.boolean()),
-});
 
 export const router = new Hono().basePath('/api');
 
@@ -26,10 +22,7 @@ router.use(async (c, next) => {
 });
 
 router.get('/catalog', async (c) => c.json(await readCatalog()));
-router.get('/state', async (c) => c.json(await readState()));
-router.put('/state', async (c) =>
-  c.json(await writeState(ProgressChangesSchema.parse(await c.req.json()))),
-);
+router.get('/progress', async (c) => c.json(await readProgress()));
 
 router.post('/run', async (c) => {
   const input = ExecutionRequest.parse(await c.req.json());

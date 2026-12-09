@@ -13,17 +13,13 @@ service JudgeService {
 
 message RunRequest {
   string problem_id = 1;
-  string code = 3;
-  reserved 2;
-  reserved "problem_version";
+  string code = 2;
 }
 
 message SubmitRequest {
   string submission_id = 1;
   string problem_id = 2;
-  string code = 4;
-  reserved 3, 5;
-  reserved "problem_version", "completion_intent_ids";
+  string code = 3;
 }
 
 message JobRequest {
@@ -42,11 +38,9 @@ enum JobState {
 
 message JobSnapshot {
   string job_id = 1;
-  JobState state = 4;
-  RunResult result = 8;
-  optional string error = 9;
-  reserved 2, 3, 5, 6, 7, 10;
-  reserved "problem_id", "problem_version", "created_at", "started_at", "finished_at", "revision";
+  JobState state = 2;
+  RunResult result = 3;
+  optional string error = 4;
 }
 
 message RunResult {

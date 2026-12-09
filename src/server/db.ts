@@ -1,14 +1,6 @@
 import { attachDatabasePool } from '@vercel/functions';
-import { Pool, type PoolClient } from 'pg';
-import {
-  applyProgressChanges,
-  type Attempt,
-  type Catalog,
-  type Problem,
-  type ProgressChanges,
-  type ProgressData,
-  type ProgressState,
-} from '../shared';
+import { Pool } from 'pg';
+import type { Attempt, Catalog, Problem, ProgressData } from '../shared';
 
 let pool: Pool | undefined;
 
@@ -32,65 +24,22 @@ function database() {
 
 export async function readCatalog(): Promise<Catalog> {
   const [decks, problems] = await Promise.all([
-    database().query<Catalog['decks'][number]>(
-      'SELECT id, name FROM decks WHERE active ORDER BY position',
-    ),
-    database().query<{ content: Problem }>(
-      'SELECT content FROM problems WHERE active ORDER BY position',
-    ),
+    database().query<Catalog['decks'][number]>('SELECT id, name FROM decks ORDER BY position'),
+    database().query<{ content: Problem }>('SELECT content FROM problems ORDER BY position'),
   ]);
   return { decks: decks.rows, problems: problems.rows.map((row) => row.content) };
 }
 
-type Draft = { draft: string; updatedAt: string };
-type ProfileRow = { revision: string; drafts: Record<string, Draft>; stars: string[] };
-
-export async function readState(client: Pool | PoolClient = database()): Promise<ProgressState> {
-  const {
-    rows: [profile],
-  } = await client.query<ProfileRow>('SELECT revision, drafts, stars FROM profile');
-  if (!profile) throw new Error('The practice profile is missing.');
-  const { rows } = await client.query<{ problem_id: string; attempt: Attempt }>(
+export async function readProgress(): Promise<ProgressData> {
+  const { rows } = await database().query<{ problem_id: string; attempt: Attempt }>(
     'SELECT problem_id, attempt FROM submissions ORDER BY received_at',
   );
-  const history: Record<string, Attempt[]> = {};
-  for (const { problem_id, attempt } of rows) (history[problem_id] ??= []).push(attempt);
   const progress: ProgressData = {};
-  for (const [id, { draft, updatedAt }] of Object.entries(profile.drafts))
-    progress[id] = { draft, updatedAt, solved: false, attempts: [] };
-  for (const [id, attempts] of Object.entries(history)) {
-    const latest = attempts[attempts.length - 1];
-    const saved = progress[id] ?? { draft: latest.code, updatedAt: latest.at };
-    progress[id] = {
-      ...saved,
-      solved: attempts.some((attempt) => attempt.status === 'accepted'),
-      attempts: attempts.slice(-20),
-    };
+  for (const { problem_id: id, attempt } of rows) {
+    const entry = (progress[id] ??= { solved: false, attempts: [] });
+    entry.solved ||= attempt.status === 'accepted';
+    entry.attempts.push(attempt);
   }
-  return { revision: Number(profile.revision), progress, stars: profile.stars };
-}
-
-export async function writeState(changes: ProgressChanges): Promise<ProgressState> {
-  const client = await database().connect();
-  try {
-    await client.query('BEGIN');
-    await client.query('SELECT 1 FROM profile FOR UPDATE');
-    const next = applyProgressChanges(await readState(client), changes);
-    const drafts: Record<string, Draft> = {};
-    for (const [id, { draft, updatedAt }] of Object.entries(next.progress))
-      drafts[id] = { draft, updatedAt };
-    const {
-      rows: [{ revision }],
-    } = await client.query<{ revision: string }>(
-      'UPDATE profile SET revision = revision + 1, drafts = $1, stars = $2 RETURNING revision',
-      [JSON.stringify(drafts), JSON.stringify(next.stars)],
-    );
-    await client.query('COMMIT');
-    return { revision: Number(revision), ...next };
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw error;
-  } finally {
-    client.release();
-  }
+  for (const entry of Object.values(progress)) entry.attempts = entry.attempts.slice(-20);
+  return progress;
 }

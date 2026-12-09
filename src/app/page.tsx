@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore }
 import { useRouter } from 'next/navigation';
 import { Accordion, Container, Flex, Group, Progress, Stack, Text, Title } from '@mantine/core';
 import type { Problem } from '../shared';
-import { ProgressWarning, useAppData } from '../components/AppProvider';
+import { useAppData } from '../components/AppProvider';
 import ProblemTable from '../components/ProblemTable';
 import ProgressSidebar from '../components/ProgressSidebar';
 import TopBar from '../components/TopBar';
@@ -36,20 +36,17 @@ export default function ProblemListPage() {
   const onStar = useCallback((id: string, value: boolean) => store.setStar(id, value), [store]);
   const groups = useMemo(
     () =>
-      catalog.decks
-        .map((deck) => {
-          const items = catalog.problems.filter((problem) => problem.deckId === deck.id);
-          const solved = items.filter((problem) => progress[problem.id]?.solved).length;
-          return { ...deck, items, solved };
-        })
-        .filter((group) => group.items.length > 0),
+      catalog.decks.map((deck) => {
+        const items = catalog.problems.filter((problem) => problem.deckId === deck.id);
+        const solved = items.filter((problem) => progress[problem.id]?.solved).length;
+        return { ...deck, items, solved };
+      }),
     [catalog, progress],
   );
 
   return (
     <>
       <TopBar />
-      <ProgressWarning store={store} />
       <Container size={1200} py="xl">
         <Flex
           component="main"

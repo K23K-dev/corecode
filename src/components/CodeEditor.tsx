@@ -8,7 +8,7 @@ import { EditorView, keymap } from '@codemirror/view';
 import { indentUnit } from '@codemirror/language';
 import { useMemo } from 'react';
 import { EditorState, Prec, type Extension } from '@codemirror/state';
-import { MAX_CODE_BYTES, MAX_CODE_CHARACTERS } from '../shared';
+import { MAX_CODE_CHARACTERS } from '../shared';
 import {
   acceptCompletion,
   closeCompletion,
@@ -40,7 +40,6 @@ const editingKeys = Prec.highest(
       },
     },
     { key: 'Tab', run: acceptCompletion },
-    { key: 'Mod-Enter', run: () => true, shift: () => true },
     ...completionKeymap.filter((binding) => binding.key !== 'Escape'),
   ]),
 );
@@ -85,12 +84,7 @@ export default function CodeEditor({
       ...(!readOnly ? [editingKeys] : []),
       EditorState.changeFilter.of((transaction) => {
         if (!transaction.docChanged || readOnly) return true;
-        const next = transaction.newDoc;
-        if (
-          next.length <= MAX_CODE_CHARACTERS &&
-          new TextEncoder().encode(next.toString()).byteLength <= MAX_CODE_BYTES
-        )
-          return true;
+        if (transaction.newDoc.length <= MAX_CODE_CHARACTERS) return true;
         queueMicrotask(() => onLimit?.());
         return false;
       }),

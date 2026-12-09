@@ -12,8 +12,7 @@ import * as pb from './judge_pb';
 
 type JudgeClient = Client<typeof pb.JudgeService>;
 
-const STATUSES: Partial<Record<Code, 400 | 404 | 409 | 429>> = {
-  [Code.InvalidArgument]: 400,
+const STATUSES: Partial<Record<Code, 404 | 409 | 429>> = {
   [Code.NotFound]: 404,
   [Code.FailedPrecondition]: 409,
   [Code.ResourceExhausted]: 429,

@@ -133,21 +133,6 @@ export function useRunner(
     [store, problem, code, onStart],
   );
 
-  useEffect(() => {
-    const shortcut = (event: KeyboardEvent) => {
-      if (
-        (event.ctrlKey || event.metaKey) &&
-        event.key === 'Enter' &&
-        !document.querySelector('[role="dialog"]')
-      ) {
-        event.preventDefault();
-        void execute(event.shiftKey ? 'submit' : 'example');
-      }
-    };
-    window.addEventListener('keydown', shortcut);
-    return () => window.removeEventListener('keydown', shortcut);
-  }, [execute]);
-
   async function cancel() {
     const action = active.current;
     if (!action || stopping) return;
