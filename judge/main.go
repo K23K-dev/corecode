@@ -107,12 +107,12 @@ func (q *jobQueue) Submit(ctx context.Context, request *SubmitRequest) (*JobSnap
 	if err == nil {
 		q.notify()
 	}
-	return snapshot(job), rpcError(err)
+	return job, rpcError(err)
 }
 
 func (q *jobQueue) GetJob(ctx context.Context, request *JobRequest) (*JobSnapshot, error) {
 	job, err := q.store.find(ctx, request.JobId)
-	return snapshot(job), rpcError(err)
+	return job, rpcError(err)
 }
 
 func (q *jobQueue) CancelJob(ctx context.Context, request *JobRequest) (*JobSnapshot, error) {
@@ -124,7 +124,7 @@ func (q *jobQueue) CancelJob(ctx context.Context, request *JobRequest) (*JobSnap
 		}
 		q.mu.Unlock()
 	}
-	return snapshot(job), rpcError(err)
+	return job, rpcError(err)
 }
 
 var statusCodes = map[error]connect.Code{
@@ -144,14 +144,6 @@ func rpcError(err error) error {
 		}
 	}
 	return connect.NewError(connect.CodeUnavailable, errors.New("The judge is temporarily unavailable."))
-}
-
-func snapshot(job *storedJob) *JobSnapshot {
-	if job == nil {
-		return nil
-	}
-	state := JobState(JobState_value["JOB_STATE_"+strings.ToUpper(job.state)])
-	return &JobSnapshot{JobId: job.id, State: state, Result: job.result, Error: job.failure}
 }
 
 func databaseConfig(value string) (*pgxpool.Config, error) {

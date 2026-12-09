@@ -69,7 +69,10 @@ export default function Results({
       Your code has changed. These results are from the previous run.
     </Text>
   );
-  const failure = execution.error || execution.result?.error;
+  const failure =
+    execution.jobState === 'canceled'
+      ? 'Submission canceled. Your code is still in the editor.'
+      : execution.error || execution.result?.error;
   if (failure)
     return (
       <Stack gap="xs">
@@ -77,7 +80,7 @@ export default function Results({
         <Alert
           color="red"
           icon={<CircleAlert size={19} />}
-          title={execution.mode === 'submit' ? 'Submission stopped' : 'Run stopped'}
+          title={execution.mode === 'submit' ? 'Submission status' : 'Run stopped'}
         >
           <Code block style={{ whiteSpace: 'pre-wrap' }}>
             {failure}

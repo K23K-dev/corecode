@@ -20,7 +20,7 @@ const maxExecutionOutput = 512000
 const judgeLabel = "code-practice.judge"
 
 var graderImages = map[string]string{
-	"python": "cp-practice-python:3", "javascript": "coding-practice-js:4",
+	"python": "cp-practice-python:3", "javascript": "coding-practice-js:5",
 }
 
 type limitError string

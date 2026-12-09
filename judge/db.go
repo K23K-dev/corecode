@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -19,30 +20,26 @@ var (
 	errJobOwnership   = errors.New("job lease is no longer owned")
 )
 
-type storedJob struct {
-	id, state string
-	result    *RunResult
-	failure   *string
-}
-
 type claimedJob struct {
 	id, problemID, code, state, owner string
 	attempts                          int
 }
 
-func scanJob(row pgx.Row) (*storedJob, error) {
-	job := &storedJob{}
+func scanJob(row pgx.Row) (*JobSnapshot, error) {
+	job := &JobSnapshot{}
+	var state string
 	var result []byte
-	err := row.Scan(&job.id, &job.state, &result, &job.failure)
+	err := row.Scan(&job.JobId, &state, &result, &job.Error)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errJobNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
+	job.State = JobState(JobState_value["JOB_STATE_"+strings.ToUpper(state)])
 	if result != nil {
-		job.result = &RunResult{}
-		if err := protojson.Unmarshal(result, job.result); err != nil {
+		job.Result = &RunResult{}
+		if err := protojson.Unmarshal(result, job.Result); err != nil {
 			return nil, err
 		}
 	}
@@ -58,11 +55,11 @@ func (s *jobStore) grading(ctx context.Context, problemID string) ([]byte, error
 	return grading, err
 }
 
-func (s *jobStore) find(ctx context.Context, id string) (*storedJob, error) {
+func (s *jobStore) find(ctx context.Context, id string) (*JobSnapshot, error) {
 	return scanJob(s.pool.QueryRow(ctx, `SELECT id, state, result, error FROM jobs WHERE id = $1`, id))
 }
 
-func (s *jobStore) submit(ctx context.Context, id, problemID, code string) (*storedJob, error) {
+func (s *jobStore) submit(ctx context.Context, id, problemID, code string) (*JobSnapshot, error) {
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO jobs (id, problem_id, code)
 		SELECT $1, id, $3 FROM problems WHERE id = $2
@@ -157,7 +154,7 @@ func attempt(job *claimedJob, result *RunResult, total int) []byte {
 	return data
 }
 
-func (s *jobStore) cancel(ctx context.Context, id string) (*storedJob, error) {
+func (s *jobStore) cancel(ctx context.Context, id string) (*JobSnapshot, error) {
 	return scanJob(s.pool.QueryRow(ctx, `
 		UPDATE jobs
 		SET state = CASE state WHEN 'queued' THEN 'canceled' WHEN 'running' THEN 'canceling' ELSE state END

@@ -8,7 +8,6 @@ import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import express from 'express';
 import { newDb } from 'pg-mem';
-import { chromium } from 'playwright';
 import request from 'supertest';
 
 const require = createRequire(import.meta.url);
@@ -21,24 +20,19 @@ const fixtureExports = {
   './users.js': ['insertUser', 'findUserByEmail'],
 };
 
-async function compile(code, spec, backend) {
-  const tail = backend
-    ? `\nexport { ${spec.entryPoint} as __candidate };`
-    : `\nimport * as __practiceReact from 'react';\nimport { createRoot as __practiceCreateRoot } from 'react-dom/client';\nglobalThis.IS_REACT_ACT_ENVIRONMENT = true;\nglobalThis.__test = { React: __practiceReact, createRoot: __practiceCreateRoot };\nglobalThis.__candidate = ${spec.entryPoint ?? 'null'};`;
-  const source = spec.syntax === 'html' || spec.syntax === 'css' ? '' : code;
+async function compile(code, spec) {
   const result = await build({
     stdin: {
-      contents: source + tail,
-      sourcefile: 'candidate.' + spec.syntax,
-      loader: spec.syntax === 'tsx' ? 'tsx' : spec.syntax === 'jsx' ? 'jsx' : 'js',
+      contents: `${code}\nexport { ${spec.entryPoint} as __candidate };`,
+      sourcefile: 'candidate.js',
+      loader: 'js',
       resolveDir: '/opt/runner',
     },
     bundle: true,
     write: false,
-    platform: backend ? 'node' : 'browser',
-    format: backend ? 'esm' : 'iife',
-    target: backend ? 'node22' : 'chrome120',
-    jsx: 'automatic',
+    platform: 'node',
+    format: 'esm',
+    target: 'node22',
     logLevel: 'silent',
     define: { 'process.env.NODE_ENV': '"development"' },
     plugins: [
@@ -47,22 +41,11 @@ async function compile(code, spec, backend) {
         setup(builder) {
           builder.onResolve({ filter: /.*/ }, (args) => {
             if (!args.importer.includes('candidate.')) return;
-            if (backend && Object.hasOwn(fixtureExports, args.path))
+            if (Object.hasOwn(fixtureExports, args.path))
               return { path: args.path, namespace: 'fixture' };
-            if (backend && args.path === 'axios') return { path: 'axios', namespace: 'fixture' };
-            if (backend && args.path === 'express')
+            if (args.path === 'axios') return { path: 'axios', namespace: 'fixture' };
+            if (args.path === 'express')
               return { path: require.resolve('express'), external: true };
-            if (
-              !backend &&
-              [
-                'react',
-                'react/jsx-runtime',
-                'react/jsx-dev-runtime',
-                'react-dom',
-                'react-dom/client',
-              ].includes(args.path)
-            )
-              return;
             return {
               errors: [
                 {
@@ -90,7 +73,6 @@ async function compile(code, spec, backend) {
 async function gradeSubmission(request) {
   const started = performance.now();
   let stdout = '',
-    browser,
     failure;
   const append = (text) => {
     if (stdout.length < MAX_OUTPUT) stdout += bounded(text, MAX_OUTPUT - stdout.length);
@@ -105,12 +87,8 @@ async function gradeSubmission(request) {
   const results = [];
   try {
     const spec = request.spec;
-    const backend = request.problemId.startsWith('backend-');
-    const mode = request.mode;
-    const tests = mode === 'example' ? spec.cases.slice(0, 1) : spec.cases;
-    const compiled = await compile(request.code, spec, backend);
-    if (!backend)
-      browser = await chromium.launch({ executablePath: '/usr/bin/chromium', timeout: 5000 });
+    const tests = request.mode === 'example' ? spec.cases.slice(0, 1) : spec.cases;
+    const compiled = await compile(request.code, spec);
     for (let index = 0; index < tests.length; index++) {
       const test = tests[index];
       const result = {
@@ -119,48 +97,16 @@ async function gradeSubmission(request) {
         expected: bounded(test.expected),
       };
       try {
-        let checked;
-        if (backend) {
-          const path = `/work/candidate-${index}.mjs`;
-          await writeFile(path, compiled, { flag: 'wx', mode: 0o600 });
-          checked = await gradeBackendCase(
+        const path = `/work/candidate-${index}.mjs`;
+        await writeFile(path, compiled, { flag: 'wx', mode: 0o600 });
+        Object.assign(
+          result,
+          await gradeCase(
             spec,
             test,
             async () => (await import(pathToFileURL(path).href)).__candidate,
-          );
-        } else {
-          const fixture = createFrontendFixture(spec, test.variant);
-          const context = await browser.newContext({
-            viewport: { width: fixture.width, height: 800 },
-            serviceWorkers: 'block',
-          });
-          await context.route('**/*', (route) => route.abort());
-          const page = await context.newPage();
-          page.on('console', (entry) => append(entry.text() + '\n'));
-          page.setDefaultTimeout(1800);
-          try {
-            const html =
-              spec.syntax === 'html' ? `<div id="root">${request.code}</div>` : fixture.html;
-            await page.setContent(
-              '<!doctype html><html><head></head><body>' + html + '</body></html>',
-              { waitUntil: 'domcontentloaded' },
-            );
-            await page.addStyleTag({
-              content: 'html,body{margin:0}button{box-sizing:border-box}' + (fixture.css ?? ''),
-            });
-            if (spec.syntax === 'css') await page.addStyleTag({ content: request.code });
-            await page.addScriptTag({ content: compiled });
-            checked = await page.evaluate(gradeFrontendCase, {
-              ...test,
-              check: spec.check,
-              unchanged: spec.unchanged,
-              newArray: spec.newArray,
-            });
-          } finally {
-            await context.close();
-          }
-        }
-        Object.assign(result, checked);
+          ),
+        );
       } catch (error) {
         Object.assign(result, {
           passed: false,
@@ -172,8 +118,6 @@ async function gradeSubmission(request) {
     }
   } catch (error) {
     failure = errorText(error);
-  } finally {
-    if (browser) await browser.close().catch(() => {});
   }
   return {
     cases: results,
@@ -181,109 +125,6 @@ async function gradeSubmission(request) {
     durationMs: Math.round(performance.now() - started),
     ...(failure !== undefined && { error: failure }),
   };
-}
-
-async function gradeFrontendCase({ check: source, variant, args, value, unchanged, newArray }) {
-  const candidate = globalThis.__candidate;
-  const { React, createRoot } = globalThis.__test;
-  const eq = (actual, expected, message = 'Unexpected result') => {
-    const normalize = (item) =>
-      Array.isArray(item)
-        ? item.map(normalize)
-        : item && typeof item === 'object'
-          ? Object.fromEntries(
-              Object.keys(item)
-                .sort()
-                .map((key) => [key, normalize(item[key])]),
-            )
-          : item;
-    if (JSON.stringify(normalize(actual)) !== JSON.stringify(normalize(expected)))
-      throw new Error(
-        `${message}: expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`,
-      );
-  };
-  const check = (condition, message) => {
-    if (!condition) throw new Error(message);
-  };
-  const near = (actual, expected, message) =>
-    check(
-      Math.abs(actual - expected) <= 1.5,
-      `${message}: expected ${expected}, received ${actual}`,
-    );
-  const deferred = () => {
-    let resolve, reject;
-    const promise = new Promise((yes, no) => {
-      resolve = yes;
-      reject = no;
-    });
-    return { promise, resolve, reject };
-  };
-  const rootElement = document.getElementById('root');
-  let root;
-  const act = React.act;
-  const mount = async (props) => {
-    root ??= createRoot(rootElement);
-    await act(async () => root.render(React.createElement(candidate, props)));
-  };
-  const unmount = async () => {
-    if (root) await act(async () => root.unmount());
-    root = null;
-  };
-  const click = async (element) => {
-    check(element, 'Expected a clickable control');
-    await act(async () =>
-      element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })),
-    );
-  };
-  const input = async (element, text) => {
-    check(element, 'Expected an input control');
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(element, text);
-      element.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-  };
-  const text = () => rootElement.textContent.trim();
-  const all = (selector) => [...rootElement.querySelectorAll(selector)];
-  const button = (label) => all('button').find((element) => element.textContent.trim() === label);
-  try {
-    if (args) {
-      check(typeof candidate === 'function', 'The requested function is missing');
-      const before = JSON.stringify(args);
-      const actual = await candidate(...args);
-      eq(actual, value);
-      if (unchanged) eq(JSON.stringify(args), before, 'Input was mutated');
-      if (newArray) check(actual !== args[0], 'Return a new array, not the input array');
-      return { actual: JSON.stringify(actual), passed: true };
-    }
-    if (!source) throw new Error('No behavioral check exists for this exercise.');
-    const helpers = {
-      candidate,
-      variant,
-      eq,
-      check,
-      near,
-      deferred,
-      rootElement,
-      act,
-      mount,
-      unmount,
-      click,
-      input,
-      text,
-      all,
-      button,
-    };
-    const bind = new Function(...Object.keys(helpers), `return (${source});`);
-    await bind(...Object.values(helpers))();
-    return { passed: true, actual: 'All behavioral checks passed.' };
-  } finally {
-    if (root) await act(async () => root.unmount());
-  }
-}
-
-function createFrontendFixture(spec, variant) {
-  if (!spec.fixture) return { width: 900, html: '<div id="root"></div>' };
-  return new Function(`return (${spec.fixture});`)()(variant);
 }
 
 function response() {
@@ -309,14 +150,6 @@ function response() {
     },
   };
 }
-const deferred = () => {
-  let resolve, reject;
-  const promise = new Promise((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-};
 const deadline = (promise) =>
   Promise.race([
     promise,
@@ -357,11 +190,12 @@ async function fixtureDatabase() {
   return { pool, actualPool, products, queries };
 }
 
+const deferred = () => Promise.withResolvers();
 const helpers = { assert, express, request, response, deferred, deadline };
 const specFunction = (source) =>
   new Function(...Object.keys(helpers), `return (${source});`)(...Object.values(helpers));
 
-async function gradeBackendCase(spec, test, load) {
+async function gradeCase(spec, test, load) {
   const calls = [];
   const context = {
     variant: test.variant,

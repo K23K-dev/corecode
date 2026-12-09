@@ -17,7 +17,6 @@ import {
 } from '@mantine/core';
 import { ArrowLeft, Check, ChevronRight, Code2, FileCode2, History, X } from 'lucide-react';
 import CodeEditor from './CodeEditor';
-import FrontendPreview from './FrontendPreview';
 import type { Attempt, Problem } from '../shared';
 import { DIFFICULTY_COLORS } from '../lib/theme';
 
@@ -76,7 +75,6 @@ export default function ProblemPanel({ problem, solved, attempts, initialTab }: 
 }
 
 function Question({ problem, solved }: { problem: Problem; solved: boolean }) {
-  const preview = problem.preview && !['jsx', 'tsx'].includes(problem.extension);
   return (
     <Stack>
       <Group gap="xs">
@@ -94,18 +92,16 @@ function Question({ problem, solved }: { problem: Problem; solved: boolean }) {
         )}
       </Group>
       <Text style={{ whiteSpace: 'pre-line' }}>{problem.prompt}</Text>
-      {preview && <FrontendPreview key={problem.id} problem={problem} />}
-      {!preview &&
-        problem.examples?.map((example, index) => (
-          <div key={index}>
-            <Title order={2} size="h6" mb={6}>
-              Example {index + 1}:
-            </Title>
-            <Code block>
-              {`${example.inputLabel ?? 'Input'}: ${example.input}\n${example.outputLabel ?? 'Output'}: ${example.output}`}
-            </Code>
-          </div>
-        ))}
+      {problem.examples?.map((example, index) => (
+        <div key={index}>
+          <Title order={2} size="h6" mb={6}>
+            Example {index + 1}:
+          </Title>
+          <Code block>
+            {`${example.inputLabel ?? 'Input'}: ${example.input}\n${example.outputLabel ?? 'Output'}: ${example.output}`}
+          </Code>
+        </div>
+      ))}
       {!!problem.requirements?.length && (
         <div>
           <Title order={2} size="h6" mb={6}>

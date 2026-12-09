@@ -6,7 +6,6 @@ export type Problem = {
   deckId: string;
   deck: string;
   language: string;
-  extension: string;
   difficulty: string;
   prompt: string;
   starterCode: string;
@@ -20,16 +19,7 @@ export type Problem = {
   }[];
   topic?: string;
   requirements?: string[];
-  preview?: {
-    caption: string;
-    html?: string;
-    css?: string;
-    setup?: string;
-    widths?: number[];
-    assets?: Record<string, string>;
-  };
   examples?: { input: string; output: string; inputLabel?: string; outputLabel?: string }[];
-  entryPoint?: string;
 };
 
 export type Catalog = { decks: { id: string; name: string }[]; problems: Problem[] };

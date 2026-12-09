@@ -2,8 +2,6 @@ import CodeMirror from '@uiw/react-codemirror';
 import { vscodeDark } from '@uiw/codemirror-theme-vscode';
 import { python } from '@codemirror/lang-python';
 import { javascript } from '@codemirror/lang-javascript';
-import { html } from '@codemirror/lang-html';
-import { css } from '@codemirror/lang-css';
 import { EditorView, keymap } from '@codemirror/view';
 import { indentUnit } from '@codemirror/language';
 import { useMemo } from 'react';
@@ -24,10 +22,6 @@ const font = EditorView.theme({
 const languages: Record<string, Extension> = {
   Python: [python(), indentUnit.of('    ')],
   JavaScript: javascript(),
-  React: javascript({ jsx: true }),
-  TypeScript: javascript({ jsx: true, typescript: true }),
-  HTML: html(),
-  CSS: css(),
 };
 const editingKeys = Prec.highest(
   keymap.of([

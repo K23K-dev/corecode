@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { ApiError, requestJson } from './api';
-import type { ProgressStore } from './progress-store';
 import type { JobSnapshot, Problem, RunResult } from '../shared';
 
 export type Execution = {
@@ -12,47 +11,31 @@ export type Execution = {
   jobState?: JobSnapshot['state'];
 };
 
-type Action = { controller: AbortController; jobId?: string };
+type Action = { mode: Execution['mode']; controller: AbortController; stop: AbortController };
 
-const pause = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-    signal.addEventListener('abort', () => resolve(), { once: true });
+function pause(ms: number, signal: AbortSignal) {
+  const wake = AbortSignal.any([signal, AbortSignal.timeout(ms)]);
+  return new Promise<void>((resolve) => {
+    if (wake.aborted) resolve();
+    else wake.addEventListener('abort', () => resolve(), { once: true });
   });
-
-async function send(body: object, signal: AbortSignal): Promise<JobSnapshot> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await requestJson<JobSnapshot>('/api/run', { body, signal, timeoutMs: 30_000 });
-    } catch (error) {
-      const final = error instanceof ApiError && error.status < 500 && error.status !== 429;
-      if (final || signal.aborted || attempt === 3) throw error;
-      await pause(1000 * attempt, signal);
-    }
-  }
 }
 
-async function watch(job: JobSnapshot, signal: AbortSignal, show: (job: JobSnapshot) => void) {
-  let failures = 0;
-  while (['queued', 'running', 'canceling'].includes(job.state)) {
-    await pause(1000 * (failures + 1), signal);
+async function send(body: object, action: Action): Promise<JobSnapshot> {
+  for (let attempt = 1; ; attempt++) {
     try {
-      job = await requestJson<JobSnapshot>(`/api/jobs/${job.jobId}`, { signal, timeoutMs: 30_000 });
-      failures = 0;
-      show(job);
+      return await requestJson<JobSnapshot>('/api/run', { body, timeoutMs: 30_000 });
     } catch (error) {
-      if (signal.aborted) throw error;
-      if (++failures > 5)
-        throw new Error(
-          'Submission status is unavailable. Your submission is saved, and its result will appear under Submissions.',
-        );
+      const final = error instanceof ApiError && error.status < 500 && error.status !== 429;
+      if (final || attempt === 3) throw error;
+      await pause(1000 * attempt, action.controller.signal);
+      if (!action.stop.signal.aborted) action.controller.signal.throwIfAborted();
     }
   }
-  return job;
 }
 
 export function useRunner(
-  store: ProgressStore,
+  refreshProgress: () => Promise<void>,
   problem: Problem,
   code: string,
   onStart: () => void,
@@ -65,91 +48,127 @@ export function useRunner(
   const active = useRef<Action | null>(null);
 
   useEffect(() => {
-    void store.refresh();
-    return () => active.current?.controller.abort();
-  }, [store]);
+    void refreshProgress();
+    return () => {
+      active.current?.controller.abort();
+      active.current = null;
+    };
+  }, [refreshProgress]);
 
-  const execute = useCallback(
-    async (mode: 'example' | 'submit') => {
-      if (active.current) return;
-      const action: Action = { controller: new AbortController() };
-      active.current = action;
-      const { signal } = action.controller;
-      const submitted = code;
-      const body = {
-        problemId: problem.id,
-        code: submitted,
-        mode,
-      };
-      const show = (job: JobSnapshot) =>
-        setExecution({
-          mode,
-          jobState: job.state,
-          result: job.result,
-          error:
-            job.state === 'canceled'
-              ? 'Submission canceled. Your code is still in the editor.'
-              : job.error,
-          code: submitted,
-        });
-      setExecution({ mode });
-      setRunning(true);
-      onStart();
-      setNotice('');
-      setConsoleOpen(true);
-      try {
-        if (mode === 'example') {
-          const result = await requestJson<RunResult>('/api/run', {
-            body,
-            signal,
-            timeoutMs: 60_000,
+  async function submit(action: Action) {
+    const submissionId = crypto.randomUUID();
+    const path = `/api/jobs/${submissionId}`;
+    const { signal } = action.controller;
+    let job: JobSnapshot | undefined;
+    try {
+      job = await send({ mode: 'submit', problemId: problem.id, code, submissionId }, action);
+    } catch (error) {
+      // The judge may have accepted the job even if every acknowledgement was lost.
+      if (!action.stop.signal.aborted) throw error;
+    }
+
+    let failures = 0;
+    for (;;) {
+      if (job) {
+        if (!signal.aborted)
+          setExecution({
+            mode: 'submit',
+            code,
+            jobState: job.state,
+            result: job.result,
+            error: job.error,
           });
-          setExecution({ mode, result, code: submitted });
-          return;
+        if (!['queued', 'running', 'canceling'].includes(job.state)) return job;
+      }
+      if (action.stop.signal.aborted) {
+        try {
+          job = await requestJson<JobSnapshot>(`${path}/cancel`, {
+            method: 'POST',
+            timeoutMs: 30_000,
+          });
+        } catch {
+          if (!job)
+            throw new Error(
+              'Could not confirm whether the submission was stopped. Check Submissions for its result.',
+            );
+          if (!signal.aborted) {
+            setStopping(false);
+            setNotice(
+              'Stop could not be confirmed. Checking submission status. You can try Stop again.',
+            );
+          }
         }
-        let job = await send({ ...body, submissionId: crypto.randomUUID() }, signal);
-        action.jobId = job.jobId;
-        show(job);
-        job = await watch(job, signal, show);
-        await store.refresh();
-        const result = job.result;
-        if (result && !result.error && result.cases.every((test) => test.passed && !test.error))
-          void confetti({ particleCount: 80, spread: 70, disableForReducedMotion: true });
-      } catch (reason) {
-        if (signal.aborted) return;
+        action.stop = new AbortController();
+        continue;
+      }
+
+      signal.throwIfAborted();
+      const poll = AbortSignal.any([signal, action.stop.signal]);
+      try {
+        await pause(1000 * (failures + 1), poll);
+        poll.throwIfAborted();
+        job = await requestJson<JobSnapshot>(path, { signal: poll, timeoutMs: 30_000 });
+        failures = 0;
+      } catch (error) {
+        if (action.stop.signal.aborted) continue;
+        if (signal.aborted) throw error;
+        if (++failures > 5)
+          throw new Error('Submission status is unavailable. Check Submissions for its result.');
+      }
+    }
+  }
+
+  async function execute(mode: Execution['mode']) {
+    if (active.current) return;
+    const action = { mode, controller: new AbortController(), stop: new AbortController() };
+    active.current = action;
+    const { signal } = action.controller;
+    setExecution({ mode });
+    setRunning(true);
+    onStart();
+    setNotice('');
+    setConsoleOpen(true);
+    try {
+      if (mode === 'example') {
+        const result = await requestJson<RunResult>('/api/run', {
+          body: { problemId: problem.id, code, mode },
+          signal,
+          timeoutMs: 60_000,
+        });
+        if (!signal.aborted) setExecution({ mode, result, code });
+        return;
+      }
+      const job = await submit(action);
+      if (signal.aborted) return;
+      setNotice('');
+      void refreshProgress();
+      const result = job.result;
+      if (result && !result.error && result.cases.every((test) => test.passed && !test.error))
+        void confetti({ particleCount: 80, spread: 70, disableForReducedMotion: true });
+    } catch (reason) {
+      if (!signal.aborted)
         setExecution({
           mode,
-          code: submitted,
+          code,
           error: reason instanceof Error ? reason.message : 'The run failed. Please try again.',
         });
-      } finally {
-        if (active.current === action) {
-          active.current = null;
-          setRunning(false);
-          setStopping(false);
-        }
+    } finally {
+      if (active.current === action) {
+        active.current = null;
+        setRunning(false);
+        setStopping(false);
       }
-    },
-    [store, problem, code, onStart],
-  );
+    }
+  }
 
-  async function cancel() {
+  function cancel() {
     const action = active.current;
     if (!action || stopping) return;
     setStopping(true);
-    if (!action.jobId) {
+    if (action.mode === 'submit') action.stop.abort();
+    else {
       action.controller.abort();
-      setExecution((current) => ({
-        mode: current?.mode ?? 'example',
-        error: 'Stopped. Your code is still in the editor.',
-      }));
-      return;
-    }
-    try {
-      await requestJson(`/api/jobs/${action.jobId}/cancel`, { method: 'POST', timeoutMs: 30_000 });
-    } catch (error) {
-      setStopping(false);
-      setNotice(error instanceof Error ? error.message : 'Stop could not be confirmed.');
+      setExecution({ mode: 'example', error: 'Stopped. Your code is still in the editor.' });
     }
   }
 

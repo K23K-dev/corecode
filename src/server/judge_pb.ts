@@ -12,7 +12,7 @@ import type { Message } from '@bufbuild/protobuf';
 export const file_judge: GenFile =
   /*@__PURE__*/
   fileDesc(
-    'CgtqdWRnZS5wcm90bxIRY29yZWNvZGUuanVkZ2UudjEiLgoKUnVuUmVxdWVzdBISCgpwcm9ibGVtX2lkGAEgASgJEgwKBGNvZGUYAiABKAkiSAoNU3VibWl0UmVxdWVzdBIVCg1zdWJtaXNzaW9uX2lkGAEgASgJEhIKCnByb2JsZW1faWQYAiABKAkSDAoEY29kZRgDIAEoCSIcCgpKb2JSZXF1ZXN0Eg4KBmpvYl9pZBgBIAEoCSKVAQoLSm9iU25hcHNob3QSDgoGam9iX2lkGAEgASgJEioKBXN0YXRlGAIgASgOMhsuY29yZWNvZGUuanVkZ2UudjEuSm9iU3RhdGUSLAoGcmVzdWx0GAMgASgLMhwuY29yZWNvZGUuanVkZ2UudjEuUnVuUmVzdWx0EhIKBWVycm9yGAQgASgJSACIAQFCCAoGX2Vycm9yInwKCVJ1blJlc3VsdBIsCgVjYXNlcxgBIAMoCzIdLmNvcmVjb2RlLmp1ZGdlLnYxLkNhc2VSZXN1bHQSDgoGc3Rkb3V0GAIgASgJEhMKC2R1cmF0aW9uX21zGAMgASgBEhIKBWVycm9yGAQgASgJSACIAQFCCAoGX2Vycm9yIqsBCgpDYXNlUmVzdWx0EgwKBG5hbWUYASABKAkSDQoFaW5wdXQYAiABKAkSFQoIZXhwZWN0ZWQYAyABKAlIAIgBARITCgZhY3R1YWwYBCABKAlIAYgBARITCgZwYXNzZWQYBSABKAhIAogBARISCgVlcnJvchgGIAEoCUgDiAEBQgsKCV9leHBlY3RlZEIJCgdfYWN0dWFsQgkKB19wYXNzZWRCCAoGX2Vycm9yKrIBCghKb2JTdGF0ZRIZChVKT0JfU1RBVEVfVU5TUEVDSUZJRUQQABIUChBKT0JfU1RBVEVfUVVFVUVEEAESFQoRSk9CX1NUQVRFX1JVTk5JTkcQAhIXChNKT0JfU1RBVEVfQ0FOQ0VMSU5HEAMSFwoTSk9CX1NUQVRFX0NPTVBMRVRFRBAEEhQKEEpPQl9TVEFURV9GQUlMRUQQBRIWChJKT0JfU1RBVEVfQ0FOQ0VMRUQQBjKzAgoMSnVkZ2VTZXJ2aWNlEkIKA1J1bhIdLmNvcmVjb2RlLmp1ZGdlLnYxLlJ1blJlcXVlc3QaHC5jb3JlY29kZS5qdWRnZS52MS5SdW5SZXN1bHQSSgoGU3VibWl0EiAuY29yZWNvZGUuanVkZ2UudjEuU3VibWl0UmVxdWVzdBoeLmNvcmVjb2RlLmp1ZGdlLnYxLkpvYlNuYXBzaG90EkcKBkdldEpvYhIdLmNvcmVjb2RlLmp1ZGdlLnYxLkpvYlJlcXVlc3QaHi5jb3JlY29kZS5qdWRnZS52MS5Kb2JTbmFwc2hvdBJKCglDYW5jZWxKb2ISHS5jb3JlY29kZS5qdWRnZS52MS5Kb2JSZXF1ZXN0Gh4uY29yZWNvZGUuanVkZ2UudjEuSm9iU25hcHNob3RCKVonZ2l0aHViLmNvbS9LMjNLLWRldi9jb3JlY29kZS9qdWRnZTttYWluYgZwcm90bzM',
+    'CgtqdWRnZS5wcm90bxIRY29yZWNvZGUuanVkZ2UudjEiRQoKUnVuUmVxdWVzdBISCgpwcm9ibGVtX2lkGAEgASgJEgwKBGNvZGUYAyABKAlKBAgCEANSD3Byb2JsZW1fdmVyc2lvbiJ8Cg1TdWJtaXRSZXF1ZXN0EhUKDXN1Ym1pc3Npb25faWQYASABKAkSEgoKcHJvYmxlbV9pZBgCIAEoCRIMCgRjb2RlGAQgASgJSgQIAxAESgQIBRAGUg9wcm9ibGVtX3ZlcnNpb25SFWNvbXBsZXRpb25faW50ZW50X2lkcyIcCgpKb2JSZXF1ZXN0Eg4KBmpvYl9pZBgBIAEoCSKFAgoLSm9iU25hcHNob3QSDgoGam9iX2lkGAEgASgJEioKBXN0YXRlGAQgASgOMhsuY29yZWNvZGUuanVkZ2UudjEuSm9iU3RhdGUSLAoGcmVzdWx0GAggASgLMhwuY29yZWNvZGUuanVkZ2UudjEuUnVuUmVzdWx0EhIKBWVycm9yGAkgASgJSACIAQFCCAoGX2Vycm9ySgQIAhADSgQIAxAESgQIBRAGSgQIBhAHSgQIBxAISgQIChALUgpwcm9ibGVtX2lkUg9wcm9ibGVtX3ZlcnNpb25SCmNyZWF0ZWRfYXRSCnN0YXJ0ZWRfYXRSC2ZpbmlzaGVkX2F0UghyZXZpc2lvbiJ8CglSdW5SZXN1bHQSLAoFY2FzZXMYASADKAsyHS5jb3JlY29kZS5qdWRnZS52MS5DYXNlUmVzdWx0Eg4KBnN0ZG91dBgCIAEoCRITCgtkdXJhdGlvbl9tcxgDIAEoARISCgVlcnJvchgEIAEoCUgAiAEBQggKBl9lcnJvciKrAQoKQ2FzZVJlc3VsdBIMCgRuYW1lGAEgASgJEg0KBWlucHV0GAIgASgJEhUKCGV4cGVjdGVkGAMgASgJSACIAQESEwoGYWN0dWFsGAQgASgJSAGIAQESEwoGcGFzc2VkGAUgASgISAKIAQESEgoFZXJyb3IYBiABKAlIA4gBAUILCglfZXhwZWN0ZWRCCQoHX2FjdHVhbEIJCgdfcGFzc2VkQggKBl9lcnJvciqyAQoISm9iU3RhdGUSGQoVSk9CX1NUQVRFX1VOU1BFQ0lGSUVEEAASFAoQSk9CX1NUQVRFX1FVRVVFRBABEhUKEUpPQl9TVEFURV9SVU5OSU5HEAISFwoTSk9CX1NUQVRFX0NBTkNFTElORxADEhcKE0pPQl9TVEFURV9DT01QTEVURUQQBBIUChBKT0JfU1RBVEVfRkFJTEVEEAUSFgoSSk9CX1NUQVRFX0NBTkNFTEVEEAYyswIKDEp1ZGdlU2VydmljZRJCCgNSdW4SHS5jb3JlY29kZS5qdWRnZS52MS5SdW5SZXF1ZXN0GhwuY29yZWNvZGUuanVkZ2UudjEuUnVuUmVzdWx0EkoKBlN1Ym1pdBIgLmNvcmVjb2RlLmp1ZGdlLnYxLlN1Ym1pdFJlcXVlc3QaHi5jb3JlY29kZS5qdWRnZS52MS5Kb2JTbmFwc2hvdBJHCgZHZXRKb2ISHS5jb3JlY29kZS5qdWRnZS52MS5Kb2JSZXF1ZXN0Gh4uY29yZWNvZGUuanVkZ2UudjEuSm9iU25hcHNob3QSSgoJQ2FuY2VsSm9iEh0uY29yZWNvZGUuanVkZ2UudjEuSm9iUmVxdWVzdBoeLmNvcmVjb2RlLmp1ZGdlLnYxLkpvYlNuYXBzaG90QilaJ2dpdGh1Yi5jb20vSzIzSy1kZXYvY29yZWNvZGUvanVkZ2U7bWFpbmIGcHJvdG8z',
   );
 
 /**
@@ -25,7 +25,7 @@ export type RunRequest = Message<'corecode.judge.v1.RunRequest'> & {
   problemId: string;
 
   /**
-   * @generated from field: string code = 2;
+   * @generated from field: string code = 3;
    */
   code: string;
 };
@@ -51,7 +51,7 @@ export type SubmitRequest = Message<'corecode.judge.v1.SubmitRequest'> & {
   problemId: string;
 
   /**
-   * @generated from field: string code = 3;
+   * @generated from field: string code = 4;
    */
   code: string;
 };
@@ -90,17 +90,17 @@ export type JobSnapshot = Message<'corecode.judge.v1.JobSnapshot'> & {
   jobId: string;
 
   /**
-   * @generated from field: corecode.judge.v1.JobState state = 2;
+   * @generated from field: corecode.judge.v1.JobState state = 4;
    */
   state: JobState;
 
   /**
-   * @generated from field: corecode.judge.v1.RunResult result = 3;
+   * @generated from field: corecode.judge.v1.RunResult result = 8;
    */
   result?: RunResult | undefined;
 
   /**
-   * @generated from field: optional string error = 4;
+   * @generated from field: optional string error = 9;
    */
   error?: string | undefined;
 };

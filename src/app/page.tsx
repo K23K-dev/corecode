@@ -1,6 +1,7 @@
 'use client';
 
-import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocalStorage } from '@mantine/hooks';
 import { useRouter } from 'next/navigation';
 import { Accordion, Container, Flex, Group, Progress, Stack, Text, Title } from '@mantine/core';
 import type { Problem } from '../shared';
@@ -14,8 +15,12 @@ const MemoizedProgressSidebar = memo(ProgressSidebar);
 let openDecks = new Set<string>();
 
 export default function ProblemListPage() {
-  const { catalog, store } = useAppData();
-  const { progress, stars } = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const { catalog, progress, refreshProgress } = useAppData();
+  const [stars, setStars] = useLocalStorage<string[]>({
+    key: 'stars',
+    defaultValue: [],
+    getInitialValueInEffect: false,
+  });
   const router = useRouter();
   const [expanded, setExpanded] = useState(openDecks);
   useEffect(() => {
@@ -23,8 +28,8 @@ export default function ProblemListPage() {
   }, [expanded]);
   useEffect(() => {
     document.title = 'Code Practice';
-    void store.refresh();
-  }, [store]);
+    void refreshProgress();
+  }, [refreshProgress]);
   const onSelect = useCallback(
     (problem: Problem, tab: 'question' | 'solution' = 'question') => {
       router.push(
@@ -33,7 +38,12 @@ export default function ProblemListPage() {
     },
     [router],
   );
-  const onStar = useCallback((id: string, value: boolean) => store.setStar(id, value), [store]);
+  const onStar = useCallback(
+    (id: string, starred: boolean) => {
+      setStars((current) => current.filter((star) => star !== id).concat(starred ? [id] : []));
+    },
+    [setStars],
+  );
   const groups = useMemo(
     () =>
       catalog.decks.map((deck) => {

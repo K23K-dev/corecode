@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import {
@@ -56,14 +56,14 @@ export default function ProblemPage({
 }
 
 function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: ProblemTab }) {
-  const { store } = useAppData();
-  const { progress, drafts } = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const { progress, refreshProgress } = useAppData();
+  const draftKey = `draft:${problem.id}`;
+  const [draft, setDraft] = useState(() => localStorage.getItem(draftKey));
   const saved = progress[problem.id];
   const [showReset, setShowReset] = useState(false);
   const [mobilePane, setMobilePane] = useState('problem');
   const attempts = saved?.attempts ?? [];
-  const code = drafts[problem.id] ?? attempts.at(-1)?.code ?? problem.starterCode;
-  const showCode = useCallback(() => setMobilePane('code'), []);
+  const code = draft ?? attempts.at(-1)?.code ?? problem.starterCode;
   const {
     execution,
     running,
@@ -75,15 +75,18 @@ function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: Pr
     execute,
     cancel,
     clearResult,
-  } = useRunner(store, problem, code, showCode);
+  } = useRunner(refreshProgress, problem, code, () => setMobilePane('code'));
 
   useEffect(() => {
     document.title = `${problem.title} · Code Practice`;
   }, [problem.title]);
 
   const updateDraft = useCallback(
-    (next: string) => store.setDraft(problem.id, next),
-    [store, problem.id],
+    (next: string) => {
+      localStorage.setItem(draftKey, next);
+      setDraft(next);
+    },
+    [draftKey],
   );
   const showCodeLimit = useCallback(() => {
     setNotice('That edit was not applied: code is limited to 32,768 characters.');

@@ -1,15 +1,24 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Button, EmptyState, Loader } from '@mantine/core';
 import { CircleAlert } from 'lucide-react';
 import { requestJson } from '../lib/api';
-import { ProgressStore } from '../lib/progress-store';
-import type { Catalog } from '../shared';
+import type { Catalog, ProgressData } from '../shared';
 import TopBar from './TopBar';
 
-type AppData = { catalog: Catalog; store: ProgressStore };
-const AppContext = createContext<AppData | null>(null);
+type AppData = { catalog: Catalog; progress: ProgressData };
+const AppContext = createContext<(AppData & { refreshProgress: () => Promise<void> }) | null>(null);
+const readProgress = () =>
+  requestJson<ProgressData>('/api/progress', { failure: 'Your progress could not be loaded.' });
 
 export const useAppData = () => useContext(AppContext)!;
 
@@ -17,18 +26,26 @@ export default function AppProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState<AppData | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const latestRefresh = useRef(0);
+  const refreshProgress = useCallback(async () => {
+    const request = ++latestRefresh.current;
+    try {
+      const progress = await readProgress();
+      if (request === latestRefresh.current) setLoaded((data) => data && { ...data, progress });
+    } catch {}
+  }, []);
   useEffect(() => {
     let active = true;
     setError('');
     void (async () => {
       try {
-        const [catalog, store] = await Promise.all([
+        const [catalog, progress] = await Promise.all([
           requestJson<Catalog>('/api/catalog', {
             failure: 'The problem catalog is unavailable. Please retry in a moment.',
           }),
-          ProgressStore.open(),
+          readProgress(),
         ]);
-        if (active) setLoaded({ catalog, store });
+        if (active) setLoaded({ catalog, progress });
       } catch (reason) {
         if (active)
           setError(reason instanceof Error ? reason.message : 'The database is unavailable.');
@@ -38,7 +55,10 @@ export default function AppProvider({ children }: { children: ReactNode }) {
       active = false;
     };
   }, [attempt]);
-  if (loaded) return <AppContext.Provider value={loaded}>{children}</AppContext.Provider>;
+  if (loaded)
+    return (
+      <AppContext.Provider value={{ ...loaded, refreshProgress }}>{children}</AppContext.Provider>
+    );
   return (
     <>
       <TopBar />

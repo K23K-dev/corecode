@@ -6,11 +6,10 @@ Problems, grading cases, and submissions live in Neon; drafts and stars stay in 
 ## How it works
 
 - **Practice platform.** Problems come in decks for Python (with NumPy, pandas, and PyTorch
-  helpers), frontend, and Express backend work. Run grades the first example; Submit grades
-  every case. Drafts and stars save in the browser (`src/lib/progress-store.ts`), and only an
-  accepted submission marks a problem solved. The graders live in `judge/sandbox/`: `grade.py` for
-  Python, and `grade.mjs` for frontend code in headless Chromium and backends against an
-  in-memory Postgres.
+  helpers) and web development with Express. Run grades the first example; Submit grades every
+  case. Drafts and stars save in the browser, and only an accepted submission marks a problem
+  solved. The graders live in `judge/sandbox/`: `grade.py` for Python, and `grade.mjs` for
+  Express code, tested against an in-memory Postgres.
 - **Execution service.** The website calls the Go judge over gRPC (`judge/judge.proto`,
   `judge/main.go`). Every grading runs in a fresh Docker container with no network, a read-only
   filesystem, no capabilities, 1 GiB of memory, 2 CPUs, and 256 processes. After 20 seconds
@@ -29,10 +28,10 @@ Problems, grading cases, and submissions live in Neon; drafts and stars stay in 
 - `src/app/`: Next.js pages: `page.tsx` is the problem list (`/`), and
   `problems/[id]/page.tsx` is a problem. `api/[...path]/route.ts` hands every `/api` request to
   `server/router.ts`.
-- `src/components/`: React components, built from Mantine components.
-- `src/lib/`: browser code: `api.ts` (fetch), `progress-store.ts` (drafts and stars in the
-  browser, plus solved problems from the server), `useRunner.ts` (Run, Submit, and Stop), and
-  `theme.ts` (the Mantine theme).
+- `src/components/`: React components built with Mantine. `AppProvider.tsx` loads the catalog
+  and keeps solved problems and submission history up to date.
+- `src/lib/`: `api.ts` fetches data, `useRunner.ts` handles Run, Submit, and Stop, and
+  `theme.ts` defines the Mantine theme.
 - `src/shared.ts`: the types both sides use.
 - `src/server/`: the backend.
   - `router.ts`: every endpoint (a Hono router), with its request checks, Zod schemas, and
@@ -96,7 +95,7 @@ The judge runs on one always-on Linux VM with Docker. Caddy, on the same VM, ter
 and forwards gRPC to the judge, which listens only on `127.0.0.1:8080`.
 
 1. Create an Ubuntu 24.04 x86-64 VM with at least 4 GB of RAM (two 1 GiB grading slots plus
-   Chromium). Point a DNS name such as `judge.example.com` at it, and allow only ports 22, 80,
+   Docker). Point a DNS name such as `judge.example.com` at it, and allow only ports 22, 80,
    and 443 in its firewall.
 2. On the VM, install Docker and Caddy, and add a user for the judge:
    ```sh
@@ -107,7 +106,7 @@ and forwards gRPC to the judge, which listens only on `127.0.0.1:8080`.
 3. From this repo, send the grader images, the judge binary, and the two deploy files:
    ```sh
    npm run judge:images && npm run judge:build-linux
-   docker save cp-practice-python:3 coding-practice-js:4 | ssh you@VM sudo docker load
+   docker save cp-practice-python:3 coding-practice-js:5 | ssh you@VM sudo docker load
    scp build/judge-linux-amd64 judge/deploy/* you@VM:
    ```
 4. On the VM, install them. Put your judge's DNS name in the Caddyfile, and `POSTGRES_URL` and
