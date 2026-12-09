@@ -20,8 +20,10 @@ Problems, grading cases, and progress live in Neon.
   browser reuses on every retry (`src/lib/useRunner.ts`). `INSERT … ON CONFLICT DO NOTHING`
   makes those retries idempotent (`judge/db.go`). Two execution slots claim jobs with
   `FOR UPDATE SKIP LOCKED` under a 60-second lease and an owner token. If a judge dies, its
-  job is claimed again once the lease expires, and the old owner's result is rejected. A job
-  interrupted twice fails instead of looping, and leftover containers are removed at startup.
+  job is claimed again once the lease expires, and the old owner's result is rejected. A
+  finished job, its saved submission, and the progress revision are written in one transaction.
+  A job interrupted twice fails instead of looping, and leftover containers are removed at
+  startup.
 
 ## Project layout
 

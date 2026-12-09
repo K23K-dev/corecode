@@ -83,12 +83,11 @@ func (JobState) EnumDescriptor() ([]byte, []int) {
 }
 
 type RunRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ProblemId      string                 `protobuf:"bytes,1,opt,name=problem_id,json=problemId,proto3" json:"problem_id,omitempty"`
-	ProblemVersion string                 `protobuf:"bytes,2,opt,name=problem_version,json=problemVersion,proto3" json:"problem_version,omitempty"`
-	Code           string                 `protobuf:"bytes,3,opt,name=code,proto3" json:"code,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProblemId     string                 `protobuf:"bytes,1,opt,name=problem_id,json=problemId,proto3" json:"problem_id,omitempty"`
+	Code          string                 `protobuf:"bytes,3,opt,name=code,proto3" json:"code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RunRequest) Reset() {
@@ -128,13 +127,6 @@ func (x *RunRequest) GetProblemId() string {
 	return ""
 }
 
-func (x *RunRequest) GetProblemVersion() string {
-	if x != nil {
-		return x.ProblemVersion
-	}
-	return ""
-}
-
 func (x *RunRequest) GetCode() string {
 	if x != nil {
 		return x.Code
@@ -143,13 +135,12 @@ func (x *RunRequest) GetCode() string {
 }
 
 type SubmitRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	SubmissionId   string                 `protobuf:"bytes,1,opt,name=submission_id,json=submissionId,proto3" json:"submission_id,omitempty"`
-	ProblemId      string                 `protobuf:"bytes,2,opt,name=problem_id,json=problemId,proto3" json:"problem_id,omitempty"`
-	ProblemVersion string                 `protobuf:"bytes,3,opt,name=problem_version,json=problemVersion,proto3" json:"problem_version,omitempty"`
-	Code           string                 `protobuf:"bytes,4,opt,name=code,proto3" json:"code,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SubmissionId  string                 `protobuf:"bytes,1,opt,name=submission_id,json=submissionId,proto3" json:"submission_id,omitempty"`
+	ProblemId     string                 `protobuf:"bytes,2,opt,name=problem_id,json=problemId,proto3" json:"problem_id,omitempty"`
+	Code          string                 `protobuf:"bytes,4,opt,name=code,proto3" json:"code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SubmitRequest) Reset() {
@@ -192,13 +183,6 @@ func (x *SubmitRequest) GetSubmissionId() string {
 func (x *SubmitRequest) GetProblemId() string {
 	if x != nil {
 		return x.ProblemId
-	}
-	return ""
-}
-
-func (x *SubmitRequest) GetProblemVersion() string {
-	if x != nil {
-		return x.ProblemVersion
 	}
 	return ""
 }
@@ -478,19 +462,17 @@ var File_judge_proto protoreflect.FileDescriptor
 
 const file_judge_proto_rawDesc = "" +
 	"\n" +
-	"\vjudge.proto\x12\x11corecode.judge.v1\"h\n" +
+	"\vjudge.proto\x12\x11corecode.judge.v1\"V\n" +
 	"\n" +
 	"RunRequest\x12\x1d\n" +
 	"\n" +
-	"problem_id\x18\x01 \x01(\tR\tproblemId\x12'\n" +
-	"\x0fproblem_version\x18\x02 \x01(\tR\x0eproblemVersion\x12\x12\n" +
-	"\x04code\x18\x03 \x01(\tR\x04code\"\xad\x01\n" +
+	"problem_id\x18\x01 \x01(\tR\tproblemId\x12\x12\n" +
+	"\x04code\x18\x03 \x01(\tR\x04codeJ\x04\b\x02\x10\x03R\x0fproblem_version\"\x9b\x01\n" +
 	"\rSubmitRequest\x12#\n" +
 	"\rsubmission_id\x18\x01 \x01(\tR\fsubmissionId\x12\x1d\n" +
 	"\n" +
-	"problem_id\x18\x02 \x01(\tR\tproblemId\x12'\n" +
-	"\x0fproblem_version\x18\x03 \x01(\tR\x0eproblemVersion\x12\x12\n" +
-	"\x04code\x18\x04 \x01(\tR\x04codeJ\x04\b\x05\x10\x06R\x15completion_intent_ids\"#\n" +
+	"problem_id\x18\x02 \x01(\tR\tproblemId\x12\x12\n" +
+	"\x04code\x18\x04 \x01(\tR\x04codeJ\x04\b\x03\x10\x04J\x04\b\x05\x10\x06R\x0fproblem_versionR\x15completion_intent_ids\"#\n" +
 	"\n" +
 	"JobRequest\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\"\xa2\x02\n" +

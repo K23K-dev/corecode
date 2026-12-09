@@ -2,10 +2,9 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -15,41 +14,33 @@ import (
 type jobStore struct{ pool *pgxpool.Pool }
 
 var (
-	errProblemChanged   = errors.New("This problem changed. Refresh the page.")
-	errSubmissionReused = errors.New("That submission ID was already used for different input.")
-	errJobNotFound      = errors.New("Job not found.")
-	errJobOwnership     = errors.New("job lease is no longer owned")
+	errProblemMissing = errors.New("This problem is no longer available. Refresh the page.")
+	errJobNotFound    = errors.New("Job not found.")
+	errJobOwnership   = errors.New("job lease is no longer owned")
 )
 
-type submission struct{ id, problemID, version, code string }
-
-func (s submission) fingerprint() string {
-	data, _ := json.Marshal(struct{ ProblemID, ProblemVersion, Code string }{s.problemID, s.version, s.code})
-	digest := sha256.Sum256(data)
-	return hex.EncodeToString(digest[:])
-}
-
 type storedJob struct {
-	id, state, fingerprint string
-	result                 *RunResult
-	failure                *string
+	id, state string
+	result    *RunResult
+	failure   *string
 }
 
 type claimedJob struct {
-	id, problemID, problemVersion, code string
-	ownerToken, containerName           string
-	cancelRequested, exhausted          bool
+	id, problemID, code, state, owner string
+	attempts                          int
 }
-
-const jobColumns = `id::text, state, result, error, request_fingerprint`
 
 func scanJob(row pgx.Row) (*storedJob, error) {
 	job := &storedJob{}
 	var result []byte
-	if err := row.Scan(&job.id, &job.state, &result, &job.failure, &job.fingerprint); err != nil {
+	err := row.Scan(&job.id, &job.state, &result, &job.failure)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, errJobNotFound
+	}
+	if err != nil {
 		return nil, err
 	}
-	if len(result) != 0 {
+	if result != nil {
 		job.result = &RunResult{}
 		if err := protojson.Unmarshal(result, job.result); err != nil {
 			return nil, err
@@ -58,74 +49,50 @@ func scanJob(row pgx.Row) (*storedJob, error) {
 	return job, nil
 }
 
-func (s *jobStore) gradingSpec(ctx context.Context, problemID, version string) ([]byte, error) {
-	var spec []byte
-	err := s.pool.QueryRow(ctx, `SELECT content FROM grading_specs WHERE problem_id = $1 AND problem_version = $2`,
-		problemID, version).Scan(&spec)
+func (s *jobStore) grading(ctx context.Context, problemID string) ([]byte, error) {
+	var grading []byte
+	err := s.pool.QueryRow(ctx, `SELECT grading FROM problems WHERE id = $1`, problemID).Scan(&grading)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, errProblemChanged
+		return nil, errProblemMissing
 	}
-	return spec, err
+	return grading, err
 }
 
 func (s *jobStore) find(ctx context.Context, id string) (*storedJob, error) {
-	job, err := scanJob(s.pool.QueryRow(ctx, `SELECT `+jobColumns+` FROM jobs WHERE id = $1`, id))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, errJobNotFound
-	}
-	return job, err
+	return scanJob(s.pool.QueryRow(ctx, `SELECT id, state, result, error FROM jobs WHERE id = $1`, id))
 }
 
-func (s *jobStore) accept(ctx context.Context, request submission) (*storedJob, error) {
-	fingerprint := request.fingerprint()
-	job, err := scanJob(s.pool.QueryRow(ctx, `
-		INSERT INTO jobs (id, problem_id, problem_version, code, request_fingerprint)
-		SELECT $1::uuid, p.id, p.current_version, $4::text, $5::text
-		FROM problems p
-		JOIN grading_specs s ON s.problem_id = p.id AND s.problem_version = p.current_version
-		WHERE p.id = $2 AND p.active AND p.current_version = $3
-		ON CONFLICT (id) DO NOTHING
-		RETURNING `+jobColumns, request.id, request.problemID, request.version, request.code, fingerprint))
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return job, err
-	}
-	existing, err := s.find(ctx, request.id)
-	switch {
-	case errors.Is(err, errJobNotFound):
-		return nil, errProblemChanged
-	case err != nil:
+func (s *jobStore) submit(ctx context.Context, id, problemID, code string) (*storedJob, error) {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO jobs (id, problem_id, code)
+		SELECT $1, id, $3 FROM problems WHERE id = $2 AND active
+		ON CONFLICT (id) DO NOTHING`, id, problemID, code)
+	if err != nil {
 		return nil, err
-	case existing.fingerprint != fingerprint:
-		return nil, errSubmissionReused
 	}
-	return existing, nil
+	job, err := s.find(ctx, id)
+	if errors.Is(err, errJobNotFound) {
+		return nil, errProblemMissing
+	}
+	return job, err
 }
 
 func (s *jobStore) claim(ctx context.Context) (*claimedJob, error) {
 	job := &claimedJob{}
 	err := s.pool.QueryRow(ctx, `
-		WITH next AS MATERIALIZED (
-			SELECT id, state <> 'queued' AND attempts >= 2 AS exhausted
-			FROM jobs
-			WHERE state = 'queued'
-			   OR (state IN ('running', 'canceling') AND lease_until <= clock_timestamp())
-			ORDER BY created_at, id
+		UPDATE jobs
+		SET state = CASE WHEN state = 'queued' THEN 'running' ELSE state END,
+		    owner_token = gen_random_uuid(),
+		    lease_until = now() + interval '60 seconds',
+		    attempts = attempts + 1
+		WHERE id = (
+			SELECT id FROM jobs
+			WHERE state = 'queued' OR (state IN ('running', 'canceling') AND lease_until < now())
+			ORDER BY created_at
 			LIMIT 1
-			FOR UPDATE SKIP LOCKED
-		), owner AS (SELECT gen_random_uuid() AS token)
-		UPDATE jobs j
-		SET state          = CASE WHEN j.cancel_requested THEN 'canceling' ELSE 'running' END,
-		    owner_token    = owner.token,
-		    lease_until    = clock_timestamp() + interval '60 seconds',
-		    container_name = 'cp-job-' || owner.token,
-		    attempts       = LEAST(j.attempts + 1, 2),
-		    started_at     = COALESCE(j.started_at, clock_timestamp())
-		FROM next, owner
-		WHERE j.id = next.id
-		RETURNING j.id::text, j.problem_id, j.problem_version, j.code, j.owner_token::text,
-		          j.container_name, j.cancel_requested, next.exhausted`).
-		Scan(&job.id, &job.problemID, &job.problemVersion, &job.code, &job.ownerToken,
-			&job.containerName, &job.cancelRequested, &job.exhausted)
+			FOR UPDATE SKIP LOCKED)
+		RETURNING id, problem_id, code, state, owner_token, attempts`).
+		Scan(&job.id, &job.problemID, &job.code, &job.state, &job.owner, &job.attempts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -135,33 +102,68 @@ func (s *jobStore) claim(ctx context.Context) (*claimedJob, error) {
 	return job, nil
 }
 
-func (s *jobStore) finish(ctx context.Context, job *claimedJob, result *RunResult, failure string, retry bool) error {
-	var encoded []byte
-	if result != nil {
-		var err error
-		if encoded, err = protojson.Marshal(result); err != nil {
+func (s *jobStore) finish(ctx context.Context, job *claimedJob, state string, result *RunResult, total int, failure string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var current string
+		err := tx.QueryRow(ctx, `SELECT state FROM jobs WHERE id = $1 AND owner_token = $2 FOR UPDATE`,
+			job.id, job.owner).Scan(&current)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errJobOwnership
+		}
+		if err != nil {
 			return err
 		}
+		if current == "canceling" {
+			state, result, failure = "canceled", nil, ""
+		}
+		var encoded []byte
+		if result != nil {
+			if encoded, err = protojson.Marshal(result); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE jobs SET state = $2, result = $3, error = NULLIF($4, ''), owner_token = NULL, lease_until = NULL
+			WHERE id = $1`, job.id, state, encoded, failure); err != nil {
+			return err
+		}
+		if state != "completed" {
+			return nil
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO submissions (id, problem_id, attempt) VALUES ($1, $2, $3)`,
+			"judge:"+job.id, job.problemID, attempt(job, result, total)); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE profile SET revision = revision + 1`)
+		return err
+	})
+}
+
+func attempt(job *claimedJob, result *RunResult, total int) []byte {
+	passed, errored := 0, result.GetError() != ""
+	for _, test := range result.Cases {
+		if test.GetPassed() {
+			passed++
+		}
+		errored = errored || test.GetError() != ""
 	}
-	var id string
-	err := s.pool.QueryRow(ctx, `SELECT id::text FROM finish_execution($1::uuid, $2::uuid, $3::jsonb, $4::text, $5::boolean)`,
-		job.id, job.ownerToken, encoded, failure, retry).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return errJobOwnership
+	status := "failed"
+	if errored {
+		status = "error"
+	} else if passed == total {
+		status = "accepted"
 	}
-	return err
+	data, _ := json.Marshal(map[string]any{
+		"id": "judge:" + job.id, "at": time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+		"code": job.code, "passed": passed, "total": total, "status": status,
+	})
+	return data
 }
 
 func (s *jobStore) cancel(ctx context.Context, id string) (*storedJob, error) {
-	job, err := scanJob(s.pool.QueryRow(ctx, `
+	return scanJob(s.pool.QueryRow(ctx, `
 		UPDATE jobs
-		SET state            = CASE state WHEN 'queued' THEN 'canceled' WHEN 'running' THEN 'canceling' ELSE state END,
-		    cancel_requested = cancel_requested OR state IN ('queued', 'running', 'canceling'),
-		    finished_at      = CASE WHEN state = 'queued' THEN clock_timestamp() ELSE finished_at END
+		SET state = CASE state WHEN 'queued' THEN 'canceled' WHEN 'running' THEN 'canceling' ELSE state END
 		WHERE id = $1
-		RETURNING `+jobColumns, id))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, errJobNotFound
-	}
-	return job, err
+		RETURNING id, state, result, error`, id))
 }

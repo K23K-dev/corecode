@@ -4,6 +4,7 @@ import {
   applyProgressChanges,
   type Attempt,
   type Catalog,
+  type Problem,
   type ProgressChanges,
   type ProgressData,
   type ProgressState,
@@ -29,46 +30,42 @@ function database() {
   return pool;
 }
 
-export async function readCatalog() {
-  const {
-    rows: [catalog],
-  } = await database().query<Catalog>(`
-    SELECT (SELECT COALESCE(jsonb_agg(content ORDER BY position), '[]') FROM decks WHERE active) AS decks,
-           (SELECT COALESCE(jsonb_agg(v.content ORDER BY p.position), '[]')
-            FROM problems p
-            JOIN problem_versions v ON v.problem_id = p.id AND v.version = p.current_version
-            WHERE p.active) AS problems`);
-  return catalog;
+export async function readCatalog(): Promise<Catalog> {
+  const [decks, problems] = await Promise.all([
+    database().query<Catalog['decks'][number]>(
+      'SELECT id, name FROM decks WHERE active ORDER BY position',
+    ),
+    database().query<{ content: Problem }>(
+      'SELECT content FROM problems WHERE active ORDER BY position',
+    ),
+  ]);
+  return { decks: decks.rows, problems: problems.rows.map((row) => row.content) };
 }
 
 type Draft = { draft: string; updatedAt: string };
 type ProfileRow = { revision: string; drafts: Record<string, Draft>; stars: string[] };
-type HistoryRow = { problem_id: string; solved: boolean; attempts: Attempt[] };
 
 export async function readState(client: Pool | PoolClient = database()): Promise<ProgressState> {
   const {
     rows: [profile],
-  } = await client.query<ProfileRow>(
-    'SELECT revision::text, drafts, stars FROM profile WHERE id = 1',
-  );
+  } = await client.query<ProfileRow>('SELECT revision, drafts, stars FROM profile');
   if (!profile) throw new Error('The practice profile is missing.');
-  const { rows: history } = await client.query<HistoryRow>(`
-    SELECT problem_id,
-           bool_or(attempt->>'status' = 'accepted') AS solved,
-           jsonb_agg(attempt ORDER BY at, id) FILTER (WHERE recent <= 20) AS attempts
-    FROM (
-      SELECT problem_id, id, attempt, (attempt->>'at')::timestamptz AS at,
-             row_number() OVER (PARTITION BY problem_id ORDER BY (attempt->>'at')::timestamptz DESC, id DESC) AS recent
-      FROM submissions
-    ) ranked
-    GROUP BY problem_id`);
+  const { rows } = await client.query<{ problem_id: string; attempt: Attempt }>(
+    'SELECT problem_id, attempt FROM submissions ORDER BY received_at',
+  );
+  const history: Record<string, Attempt[]> = {};
+  for (const { problem_id, attempt } of rows) (history[problem_id] ??= []).push(attempt);
   const progress: ProgressData = {};
   for (const [id, { draft, updatedAt }] of Object.entries(profile.drafts))
     progress[id] = { draft, updatedAt, solved: false, attempts: [] };
-  for (const { problem_id: id, solved, attempts } of history) {
+  for (const [id, attempts] of Object.entries(history)) {
     const latest = attempts[attempts.length - 1];
     const saved = progress[id] ?? { draft: latest.code, updatedAt: latest.at };
-    progress[id] = { ...saved, solved, attempts };
+    progress[id] = {
+      ...saved,
+      solved: attempts.some((attempt) => attempt.status === 'accepted'),
+      attempts: attempts.slice(-20),
+    };
   }
   return { revision: Number(profile.revision), progress, stars: profile.stars };
 }
@@ -77,7 +74,7 @@ export async function writeState(changes: ProgressChanges): Promise<ProgressStat
   const client = await database().connect();
   try {
     await client.query('BEGIN');
-    await client.query('SELECT id FROM profile WHERE id = 1 FOR UPDATE');
+    await client.query('SELECT 1 FROM profile FOR UPDATE');
     const next = applyProgressChanges(await readState(client), changes);
     const drafts: Record<string, Draft> = {};
     for (const [id, { draft, updatedAt }] of Object.entries(next.progress))
@@ -85,8 +82,7 @@ export async function writeState(changes: ProgressChanges): Promise<ProgressStat
     const {
       rows: [{ revision }],
     } = await client.query<{ revision: string }>(
-      `UPDATE profile SET revision = revision + 1, drafts = $1, stars = $2
-       WHERE id = 1 RETURNING revision::text`,
+      'UPDATE profile SET revision = revision + 1, drafts = $1, stars = $2 RETURNING revision',
       [JSON.stringify(drafts), JSON.stringify(next.stars)],
     );
     await client.query('COMMIT');

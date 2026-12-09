@@ -95,66 +95,71 @@ func (q *jobQueue) claimOne() bool {
 }
 
 func (q *jobQueue) work(ctx context.Context, job *claimedJob) {
+	state, failure, total := "failed", "", 0
 	var result *RunResult
-	failure, retry := "", false
 	switch {
-	case job.cancelRequested:
-	case job.exhausted:
+	case job.state == "canceling":
+		state = "canceled"
+	case job.attempts > 2:
 		failure = "Execution was interrupted twice. Submit again to retry."
 	default:
 		var err error
-		result, err = q.grade(ctx, job.problemID, job.problemVersion, job.code, "submit", job.containerName)
+		result, total, err = q.grade(ctx, job.problemID, job.code, "submit")
 		switch {
+		case err == nil:
+			state = "completed"
 		case errors.Is(err, errInvalidGrading):
 			failure = err.Error()
-		case err != nil:
-			failure, retry = "The execution runtime was interrupted.", true
+		case job.attempts < 2:
+			state = "queued"
+		default:
+			failure = "The execution runtime was interrupted."
 		}
 	}
 	// Save even after a cancel: the SQL rejects a stale owner, and a saved Stop beats the result.
 	saveCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := q.store.finish(saveCtx, job, result, failure, retry); err != nil && !errors.Is(err, errJobOwnership) {
+	if err := q.store.finish(saveCtx, job, state, result, total, failure); err != nil && !errors.Is(err, errJobOwnership) {
 		log.Print("Could not save a job's result; it retries when its lease expires.")
 		time.AfterFunc(leaseDuration, q.notify)
 	}
 }
 
-func (q *jobQueue) grade(ctx context.Context, problemID, version, code, mode, container string) (*RunResult, error) {
-	spec, err := q.store.gradingSpec(ctx, problemID, version)
+func (q *jobQueue) grade(ctx context.Context, problemID, code, mode string) (*RunResult, int, error) {
+	spec, err := q.store.grading(ctx, problemID)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	var parsed struct {
 		Runtime string            `json:"runtime"`
 		Cases   []json.RawMessage `json:"cases"`
 	}
 	if json.Unmarshal(spec, &parsed) != nil || graderImages[parsed.Runtime] == "" {
-		return nil, errInvalidGrading
+		return nil, 0, errInvalidGrading
 	}
 	payload, _ := json.Marshal(map[string]any{
 		"problemId": problemID, "spec": json.RawMessage(spec), "code": code, "mode": mode,
 	})
+	total := len(parsed.Cases)
 	started := time.Now()
-	output, err := q.sandbox.run(ctx, graderImages[parsed.Runtime], container, payload)
-	var limit limitError
-	if errors.As(err, &limit) {
+	output, err := q.sandbox.run(ctx, graderImages[parsed.Runtime], payload)
+	if limit, ok := errors.AsType[limitError](err); ok {
 		message := limit.Error()
-		return &RunResult{Error: &message, DurationMs: float64(time.Since(started).Milliseconds())}, nil
+		return &RunResult{Error: &message, DurationMs: float64(time.Since(started).Milliseconds())}, total, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	cases := len(parsed.Cases)
+	cases := total
 	if mode == "example" {
 		cases = 1
 	}
 	result := &RunResult{}
 	if (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(output, result) != nil ||
 		(result.GetError() == "" && len(result.Cases) != cases) {
-		return nil, errInvalidGrading
+		return nil, 0, errInvalidGrading
 	}
-	return result, nil
+	return result, total, nil
 }
 
 func (q *jobQueue) acquire() error {

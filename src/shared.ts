@@ -2,7 +2,6 @@ export const MAX_CODE_BYTES = 50 * 1024;
 export const MAX_CODE_CHARACTERS = 32_768;
 
 export type Problem = {
-  version: string;
   id: string;
   title: string;
   deckId: string;

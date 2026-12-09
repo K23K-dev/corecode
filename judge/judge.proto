@@ -13,17 +13,17 @@ service JudgeService {
 
 message RunRequest {
   string problem_id = 1;
-  string problem_version = 2;
   string code = 3;
+  reserved 2;
+  reserved "problem_version";
 }
 
 message SubmitRequest {
   string submission_id = 1;
   string problem_id = 2;
-  string problem_version = 3;
   string code = 4;
-  reserved 5;
-  reserved "completion_intent_ids";
+  reserved 3, 5;
+  reserved "problem_version", "completion_intent_ids";
 }
 
 message JobRequest {

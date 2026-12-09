@@ -94,12 +94,12 @@ func (q *jobQueue) Run(ctx context.Context, request *RunRequest) (*RunResult, er
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer context.AfterFunc(q.ctx, cancel)()
-	result, err := q.grade(ctx, request.ProblemId, request.ProblemVersion, request.Code, "example", "")
+	result, _, err := q.grade(ctx, request.ProblemId, request.Code, "example")
 	return result, rpcError(err)
 }
 
 func (q *jobQueue) Submit(ctx context.Context, request *SubmitRequest) (*JobSnapshot, error) {
-	job, err := q.store.accept(ctx, submission{request.SubmissionId, request.ProblemId, request.ProblemVersion, request.Code})
+	job, err := q.store.submit(ctx, request.SubmissionId, request.ProblemId, request.Code)
 	if err == nil {
 		q.notify()
 	}
@@ -124,11 +124,10 @@ func (q *jobQueue) CancelJob(ctx context.Context, request *JobRequest) (*JobSnap
 }
 
 var statusCodes = map[error]connect.Code{
-	errJobNotFound:      connect.CodeNotFound,
-	errSubmissionReused: connect.CodeAlreadyExists,
-	errProblemChanged:   connect.CodeFailedPrecondition,
-	errInvalidGrading:   connect.CodeFailedPrecondition,
-	errSlotsBusy:        connect.CodeResourceExhausted,
+	errJobNotFound:    connect.CodeNotFound,
+	errProblemMissing: connect.CodeFailedPrecondition,
+	errInvalidGrading: connect.CodeFailedPrecondition,
+	errSlotsBusy:      connect.CodeResourceExhausted,
 }
 
 func rpcError(err error) error {

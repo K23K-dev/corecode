@@ -74,7 +74,7 @@ func (s *sandbox) removeLeftovers(ctx context.Context) error {
 	return nil
 }
 
-func (s *sandbox) run(ctx context.Context, image, name string, payload []byte) ([]byte, error) {
+func (s *sandbox) run(ctx context.Context, image string, payload []byte) ([]byte, error) {
 	runCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	failed := func(cause error) ([]byte, error) {
@@ -89,9 +89,7 @@ func (s *sandbox) run(ctx context.Context, image, name string, payload []byte) (
 		return nil, errContainerFailed
 	}
 
-	if name == "" {
-		name = "cp-job-" + rand.Text()
-	}
+	name := "cp-job-" + rand.Text()
 	defer s.remove(name)
 	// Setup finishes even if Stop arrives, so no half-made container remains.
 	setupCtx, finishSetup := context.WithTimeout(context.WithoutCancel(runCtx), 10*time.Second)

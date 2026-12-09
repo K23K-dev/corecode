@@ -15,7 +15,6 @@ type JudgeClient = Client<typeof pb.JudgeService>;
 const STATUSES: Partial<Record<Code, 400 | 404 | 409 | 429>> = {
   [Code.InvalidArgument]: 400,
   [Code.NotFound]: 404,
-  [Code.AlreadyExists]: 409,
   [Code.FailedPrecondition]: 409,
   [Code.ResourceExhausted]: 429,
 };

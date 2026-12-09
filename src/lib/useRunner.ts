@@ -78,7 +78,6 @@ export function useRunner(
       const submitted = code;
       const body = {
         problemId: problem.id,
-        problemVersion: problem.version,
         code: submitted,
         mode,
       };

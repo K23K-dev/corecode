@@ -94,7 +94,7 @@ function Question({ problem, solved }: { problem: Problem; solved: boolean }) {
         )}
       </Group>
       <Text style={{ whiteSpace: 'pre-line' }}>{problem.prompt}</Text>
-      {preview && <FrontendPreview key={`${problem.id}:${problem.version}`} problem={problem} />}
+      {preview && <FrontendPreview key={problem.id} problem={problem} />}
       {!preview &&
         problem.examples?.map((example, index) => (
           <div key={index}>

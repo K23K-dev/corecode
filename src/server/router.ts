@@ -6,7 +6,7 @@ import { readCatalog, readState, writeState } from './db';
 import { judge } from './judge';
 
 const code = z.string().max(MAX_CODE_CHARACTERS);
-const execution = { problemId: z.string(), problemVersion: z.string(), code };
+const execution = { problemId: z.string(), code };
 const ExecutionRequest = z.discriminatedUnion('mode', [
   z.object({ ...execution, mode: z.literal('example') }),
   z.object({ ...execution, mode: z.literal('submit'), submissionId: z.string() }),
