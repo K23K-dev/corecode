@@ -5,10 +5,12 @@ import { useLocalStorage } from '@mantine/hooks';
 import { useRouter } from 'next/navigation';
 import { Accordion, Container, Flex, Group, Progress, Stack, Text, Title } from '@mantine/core';
 import type { Problem } from '../shared';
+import { APP_NAME } from '../lib/theme';
 import { useAppData } from '../components/AppProvider';
 import ProblemTable from '../components/ProblemTable';
 import ProgressSidebar from '../components/ProgressSidebar';
 import TopBar from '../components/TopBar';
+import classes from '../components/Practice.module.css';
 
 const MemoizedProgressSidebar = memo(ProgressSidebar);
 
@@ -27,7 +29,6 @@ export default function ProblemListPage() {
     openDecks = expanded;
   }, [expanded]);
   useEffect(() => {
-    document.title = 'Code Practice';
     void refreshProgress();
   }, [refreshProgress]);
   const onSelect = useCallback(
@@ -56,6 +57,7 @@ export default function ProblemListPage() {
 
   return (
     <>
+      <title>{APP_NAME}</title>
       <TopBar />
       <Container size={1200} py="xl">
         <Flex
@@ -67,15 +69,13 @@ export default function ProblemListPage() {
         >
           <Stack flex={1} w="100%" miw={0}>
             <div>
-              <Title order={1}>
-                Code Practice
-                <Text span c="teal" inherit>
+              <Title order={1} style={{ letterSpacing: '-0.04em' }}>
+                Practice library
+                <Text span c="lavender.6" inherit>
                   .
                 </Text>
               </Title>
-              <Text c="dimmed">
-                Build your skills, one problem at a time. Practice by topic and track your progress.
-              </Text>
+              <Text c="dimmed">Choose a deck to practice by topic.</Text>
             </div>
             <Accordion
               multiple
@@ -85,8 +85,8 @@ export default function ProblemListPage() {
             >
               {groups.map((group) => (
                 <Accordion.Item key={group.id} value={group.id}>
-                  <Accordion.Control>
-                    <Group wrap="nowrap">
+                  <Accordion.Control className={classes.deck}>
+                    <Group wrap="nowrap" pr="xs" gap="sm">
                       <Text fw={600} flex={1}>
                         {group.name}
                       </Text>
@@ -98,7 +98,7 @@ export default function ProblemListPage() {
                         {group.solved}/{group.items.length}
                       </Text>
                       <Progress
-                        w={100}
+                        w={{ base: 60, xs: 100 }}
                         size="sm"
                         value={(group.solved / group.items.length) * 100}
                         aria-hidden

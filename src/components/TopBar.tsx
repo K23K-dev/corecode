@@ -1,7 +1,8 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Anchor, Group } from '@mantine/core';
-import { Code2 } from 'lucide-react';
+import { APP_NAME } from '../lib/theme';
 
 export default function TopBar({ children }: { children?: ReactNode }) {
   return (
@@ -10,13 +11,15 @@ export default function TopBar({ children }: { children?: ReactNode }) {
         component={Link}
         href="/"
         c="bright"
-        fw={700}
+        fw={650}
+        fz={19}
+        style={{ letterSpacing: '-0.045em' }}
         underline="never"
-        aria-label="Code Practice library"
+        aria-label={`${APP_NAME} library`}
       >
         <Group gap={8} wrap="nowrap">
-          <Code2 size={21} />
-          Code Practice
+          <Image src="/hone.svg" width={25} height={25} alt="" loading="eager" />
+          {APP_NAME}
         </Group>
       </Anchor>
       {children}

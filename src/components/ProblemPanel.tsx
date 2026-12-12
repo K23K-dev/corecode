@@ -19,6 +19,7 @@ import { ArrowLeft, Check, ChevronRight, Code2, FileCode2, History, X } from 'lu
 import CodeEditor from './CodeEditor';
 import type { Attempt, Problem } from '../shared';
 import { DIFFICULTY_COLORS } from '../lib/theme';
+import classes from './Practice.module.css';
 
 export type ProblemTab = 'question' | 'solution' | 'history';
 
@@ -35,6 +36,7 @@ export default function ProblemPanel({ problem, solved, attempts, initialTab }: 
   const [tab, setTab] = useState(initialTab);
   return (
     <Tabs
+      classNames={{ tab: classes.tab, tabSection: classes.tabSection }}
       value={tab}
       onChange={(value) => value && setTab(value as ProblemTab)}
       keepMounted={false}
@@ -54,7 +56,13 @@ export default function ProblemPanel({ problem, solved, attempts, initialTab }: 
         <Tabs.Tab
           value="history"
           leftSection={<History size={16} />}
-          rightSection={attempts.length > 0 && <Badge size="xs">{attempts.length}</Badge>}
+          rightSection={
+            attempts.length > 0 && (
+              <Badge size="xs" color="lavender">
+                {attempts.length}
+              </Badge>
+            )
+          }
         >
           Submissions
         </Tabs.Tab>

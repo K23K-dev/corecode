@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
+import { lavender } from './theme';
 import { ApiError, requestJson } from './api';
 import type { JobSnapshot, Problem, RunResult } from '../shared';
 
@@ -144,7 +145,12 @@ export function useRunner(
       void refreshProgress();
       const result = job.result;
       if (result && !result.error && result.cases.every((test) => test.passed && !test.error))
-        void confetti({ particleCount: 80, spread: 70, disableForReducedMotion: true });
+        void confetti({
+          particleCount: 80,
+          spread: 70,
+          colors: [lavender[0], lavender[3], lavender[6], lavender[8]],
+          disableForReducedMotion: true,
+        });
     } catch (reason) {
       if (!signal.aborted)
         setExecution({

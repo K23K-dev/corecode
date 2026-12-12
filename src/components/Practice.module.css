@@ -1,0 +1,26 @@
+.deck[aria-expanded='true'],
+.deck:hover,
+.tab[aria-selected='true'],
+.table tr:hover .problem,
+.problem:focus-visible {
+  color: var(--mantine-primary-color-filled);
+}
+
+.problem {
+  overflow-wrap: anywhere;
+}
+
+@media (width < 36em) {
+  .table {
+    --table-horizontal-spacing: 4px;
+  }
+
+  .tab {
+    padding-inline: var(--mantine-spacing-xs);
+    font-size: var(--mantine-font-size-sm);
+  }
+
+  .tabSection[data-position='left'] {
+    display: none;
+  }
+}

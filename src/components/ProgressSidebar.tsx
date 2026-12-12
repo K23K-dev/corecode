@@ -23,7 +23,7 @@ export default function ProgressSidebar({
     <Box component="aside" aria-label="Practice tracker" w={{ base: '100%', lg: 290 }}>
       <Paper withBorder p="md" component="section" aria-label="Your progress">
         <Group gap={6}>
-          <BarChart3 size={17} />
+          <BarChart3 size={17} color="var(--mantine-primary-color-filled)" />
           <Title order={2} size="h5">
             Your progress
           </Title>
@@ -58,7 +58,7 @@ export default function ProgressSidebar({
               }))}
             label={
               <Stack gap={0} align="center">
-                <Text fw={700}>
+                <Text fw={700} c="lavender.6">
                   {solved}
                   <Text span c="dimmed" fz="xs">
                     /{problems.length}

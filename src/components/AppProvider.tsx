@@ -12,6 +12,7 @@ import {
 import { Button, EmptyState, Loader } from '@mantine/core';
 import { CircleAlert } from 'lucide-react';
 import { requestJson } from '../lib/api';
+import { APP_NAME } from '../lib/theme';
 import type { Catalog, ProgressData } from '../shared';
 import TopBar from './TopBar';
 
@@ -61,6 +62,7 @@ export default function AppProvider({ children }: { children: ReactNode }) {
     );
   return (
     <>
+      <title>{APP_NAME}</title>
       <TopBar />
       <main>
         <EmptyState

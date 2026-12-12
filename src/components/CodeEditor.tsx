@@ -1,5 +1,5 @@
 import CodeMirror from '@uiw/react-codemirror';
-import { vscodeDark } from '@uiw/codemirror-theme-vscode';
+import { vscodeDarkInit } from '@uiw/codemirror-theme-vscode';
 import { python } from '@codemirror/lang-python';
 import { javascript } from '@codemirror/lang-javascript';
 import { EditorView, keymap } from '@codemirror/view';
@@ -13,6 +13,17 @@ import {
   completionKeymap,
   autocompletion,
 } from '@codemirror/autocomplete';
+
+const editorTheme = vscodeDarkInit({
+  settings: {
+    background: 'var(--mantine-color-dark-8)',
+    gutterBackground: 'var(--mantine-color-dark-8)',
+    gutterForeground: 'var(--mantine-color-dark-2)',
+    caret: 'var(--mantine-primary-color-filled)',
+    selection: 'color-mix(in srgb, var(--mantine-primary-color-filled) 22%, transparent)',
+    selectionMatch: 'color-mix(in srgb, var(--mantine-primary-color-filled) 14%, transparent)',
+  },
+});
 
 const font = EditorView.theme({
   '&': { fontSize: '16px' },
@@ -91,7 +102,7 @@ export default function CodeEditor({
       onChange={onChange}
       height="100%"
       style={{ height: '100%' }}
-      theme={vscodeDark}
+      theme={editorTheme}
       extensions={extensions}
       editable={!readOnly}
       readOnly={readOnly}

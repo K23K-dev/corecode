@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useCallback, useEffect, useState } from 'react';
+import { use, useCallback, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import {
@@ -16,13 +16,23 @@ import {
   Text,
   Title,
 } from '@mantine/core';
-import { ChevronDown, ChevronUp, FileQuestion, List, RotateCcw, Square } from 'lucide-react';
+import {
+  ArrowUp,
+  ChevronDown,
+  ChevronUp,
+  FileQuestion,
+  List,
+  Play,
+  RotateCcw,
+  Square,
+} from 'lucide-react';
 import type { Problem } from '../../../shared';
 import { useAppData } from '../../../components/AppProvider';
 import type { ProblemTab } from '../../../components/ProblemPanel';
 import Results from '../../../components/Results';
 import TopBar from '../../../components/TopBar';
 import { useRunner } from '../../../lib/useRunner';
+import { APP_NAME } from '../../../lib/theme';
 
 const CodeEditor = dynamic(() => import('../../../components/CodeEditor'), { ssr: false });
 const ProblemPanel = dynamic(() => import('../../../components/ProblemPanel'));
@@ -42,6 +52,7 @@ export default function ProblemPage({
   if (!problem)
     return (
       <main>
+        <title>{`Problem not found · ${APP_NAME}`}</title>
         <EmptyState mt={120} icon={<FileQuestion size={25} />}>
           <EmptyState.Title order={1}>Problem not found</EmptyState.Title>
           <EmptyState.Actions>
@@ -77,10 +88,6 @@ function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: Pr
     clearResult,
   } = useRunner(refreshProgress, problem, code, () => setMobilePane('code'));
 
-  useEffect(() => {
-    document.title = `${problem.title} · Code Practice`;
-  }, [problem.title]);
-
   const updateDraft = useCallback(
     (next: string) => {
       localStorage.setItem(draftKey, next);
@@ -101,6 +108,7 @@ function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: Pr
 
   return (
     <Stack h="100dvh" gap={0}>
+      <title>{`${problem.title} · ${APP_NAME}`}</title>
       <TopBar>
         <Button
           component={Link}
@@ -115,6 +123,7 @@ function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: Pr
       </TopBar>
       <SegmentedControl
         hiddenFrom="sm"
+        color="lavender"
         fullWidth
         radius={0}
         value={mobilePane}
@@ -194,10 +203,17 @@ function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: Pr
               />
             </Paper>
           )}
-          <Group justify="space-between" px="md" py="xs" style={{ borderTop: BORDER }}>
+          <Group
+            justify="space-between"
+            px={{ base: 'xs', xs: 'md' }}
+            gap="xs"
+            py="xs"
+            style={{ borderTop: BORDER }}
+          >
             <Button
               variant="subtle"
               color="gray"
+              px={{ base: 4, xs: 'md' }}
               rightSection={consoleOpen ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
               aria-label="Console"
               aria-expanded={consoleOpen}
@@ -205,7 +221,7 @@ function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: Pr
             >
               Console
             </Button>
-            <Group gap="xs">
+            <Group gap={8}>
               {running || stopping ? (
                 <Button
                   color="red"
@@ -219,12 +235,18 @@ function ProblemView({ problem, initialTab }: { problem: Problem; initialTab: Pr
                 <>
                   <Button
                     variant="default"
+                    leftSection={<Play size={14} />}
                     onClick={() => void execute('example')}
                     aria-label="Run example"
                   >
                     Run
                   </Button>
-                  <Button onClick={() => void execute('submit')}>Submit</Button>
+                  <Button
+                    leftSection={<ArrowUp size={16} />}
+                    onClick={() => void execute('submit')}
+                  >
+                    Submit
+                  </Button>
                 </>
               )}
             </Group>

@@ -2,15 +2,16 @@ import type { Metadata, Viewport } from 'next';
 import type { CSSProperties, ReactNode } from 'react';
 import { ColorSchemeScript, MantineProvider, mantineHtmlProps } from '@mantine/core';
 import AppProvider from '../components/AppProvider';
-import { theme } from '../lib/theme';
+import { APP_NAME, theme } from '../lib/theme';
+import '@fontsource-variable/geist';
 import '@mantine/core/styles.css';
 
 export const metadata: Metadata = {
-  title: 'Code Practice',
-  description: 'A personal coding workbench for short, focused practice.',
+  applicationName: APP_NAME,
+  description: 'Practice coding by topic, test your solutions, and track your progress with Hone.',
 };
 
-export const viewport: Viewport = { themeColor: '#1f1f1f' };
+export const viewport: Viewport = { themeColor: '#0e0f11' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

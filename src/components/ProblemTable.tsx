@@ -3,6 +3,7 @@ import { ActionIcon, Table, Text, UnstyledButton } from '@mantine/core';
 import { Circle, CircleCheck, FileText, Star } from 'lucide-react';
 import type { Problem, ProgressData } from '../shared';
 import { DIFFICULTY_COLORS } from '../lib/theme';
+import classes from './Practice.module.css';
 
 const ProblemTable = memo(function ProblemTable({
   items,
@@ -21,8 +22,8 @@ const ProblemTable = memo(function ProblemTable({
 }) {
   const stars = new Set(starred);
   return (
-    <Table highlightOnHover aria-label={label}>
-      <Table.Thead>
+    <Table highlightOnHover aria-label={label} className={classes.table}>
+      <Table.Thead visibleFrom="xs">
         <Table.Tr>
           <Table.Th w={70}>Status</Table.Th>
           <Table.Th w={60}>Star</Table.Th>
@@ -63,11 +64,18 @@ const ProblemTable = memo(function ProblemTable({
                 </ActionIcon>
               </Table.Td>
               <Table.Td>
-                <UnstyledButton fw={600} onClick={() => onSelect(problem)}>
+                <UnstyledButton
+                  fw={600}
+                  onClick={() => onSelect(problem)}
+                  className={classes.problem}
+                >
                   {problem.title}
                 </UnstyledButton>
+                <Text hiddenFrom="xs" fz="xs" c={DIFFICULTY_COLORS[problem.difficulty]}>
+                  {problem.difficulty}
+                </Text>
               </Table.Td>
-              <Table.Td>
+              <Table.Td visibleFrom="xs">
                 <Text span fz="sm" c={DIFFICULTY_COLORS[problem.difficulty]}>
                   {problem.difficulty}
                 </Text>

@@ -1,4 +1,4 @@
-# Code Practice
+# Hone
 
 A Next.js coding-practice website with a TypeScript frontend and API, plus a Go judge.
 Problems, grading cases, and submissions live in Neon; drafts and stars stay in the browser.
